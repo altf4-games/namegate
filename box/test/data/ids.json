@@ -1,0 +1,11 @@
+{
+ "ekHash": "0xa5e8aca1ee5dff1a0b1a0d482e68588fe92a8bc9b5a053c1db4ff26062ab97b9",
+ "roots": [
+  "0x06f2e4ba4fc72f1bc0216320234399449026b4feecbcd6f94183a4a71f415932",
+  "0xd260164989597f765409b4fcff9c7bae3b3be1b2da9a8678d3bbd63c3a25de7b"
+ ],
+ "totals": [
+  500000000,
+  125000000
+ ]
+}
