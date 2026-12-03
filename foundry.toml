@@ -1,0 +1,31 @@
+# Contracts for the machine-serviced bond live under box/ and build with Foundry.
+# NameGate v1 contracts under contracts/ stay on Hardhat (hardhat.config.cjs).
+[profile.default]
+src = "box/contracts"
+test = "box/test"
+out = "box/out"
+cache_path = "box/cache"
+libs = ["lib"]
+solc = "0.8.26"
+evm_version = "cancun"
+# Uniswap's factory is 24,214 bytes only with these settings; OpenZeppelin's P256 needs via_ir.
+via_ir = true
+optimizer = true
+optimizer_runs = 11111
+bytecode_hash = "none"
+fs_permissions = [{ access = "read", path = "box/test/data" }]
+
+remappings = [
+  "forge-std/=lib/continuous-clearing-auction/lib/forge-std/src/",
+  "@openzeppelin/contracts/=lib/continuous-clearing-auction/lib/openzeppelin-contracts/contracts/",
+  "solady/=lib/continuous-clearing-auction/lib/solady/src/",
+  "permit2/=lib/continuous-clearing-auction/lib/permit2/",
+  "v4-periphery/=lib/continuous-clearing-auction/lib/v4-periphery/",
+  "liquidity-launcher/=lib/continuous-clearing-auction/lib/liquidity-launcher/",
+  "blocknumberish/=lib/continuous-clearing-auction/lib/blocknumberish/",
+  "@uniswap/v4-core/=lib/continuous-clearing-auction/lib/liquidity-launcher/lib/v4-core/",
+  "continuous-clearing-auction/=lib/continuous-clearing-auction/src/",
+]
+
+[fuzz]
+runs = 1000
