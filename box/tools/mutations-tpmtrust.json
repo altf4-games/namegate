@@ -1,0 +1,187 @@
+[
+ {
+  "name": "trust anchor check removed",
+  "old": "if (!trustedRoot[keccak256(abi.encode(rootX, rootY))]) revert UntrustedRoot();",
+  "new": ""
+ },
+ {
+  "name": "certificate signature check inverted",
+  "old": "if (!P256.verifySolidity(sha256(tbs), r, s, rootX, rootY)) revert BadCertSignature();",
+  "new": "if (P256.verifySolidity(sha256(tbs), r, s, rootX, rootY)) revert BadCertSignature();"
+ },
+ {
+  "name": "outer signature algorithm unchecked",
+  "old": "if (!_matches(c, tbsEnd, ECDSA_SHA256)) revert BadCert();",
+  "new": ""
+ },
+ {
+  "name": "outer length exactness removed",
+  "old": "if (i + outerLen != c.length) revert BadCert();",
+  "new": ""
+ },
+ {
+  "name": "signature bit string exactness removed",
+  "old": "if (bs + bl != c.length || uint8(c[bs]) != 0x00) revert BadCert();",
+  "new": "if (uint8(c[bs]) != 0x00) revert BadCert();"
+ },
+ {
+  "name": "trailing integer check removed",
+  "old": "if (p != c.length) revert BadCert();",
+  "new": ""
+ },
+ {
+  "name": "negative integers accepted",
+  "old": "if (l == 0 || uint8(b[st]) & 0x80 != 0) revert BadCert();",
+  "new": "if (l == 0) revert BadCert();"
+ },
+ {
+  "name": "EK exponent unchecked",
+  "old": "if (!_matches(t, ns + nl, hex\"0203010001\")) revert BadCert();",
+  "new": ""
+ },
+ {
+  "name": "secret commit unchecked",
+  "old": "if (keccak256(secret) != c.commit) revert BadCommit();",
+  "new": ""
+ },
+ {
+  "name": "key name unchecked",
+  "old": "if (keccak256(abi.encodePacked(bytes2(0x000b), sha256(publicArea))) != c.nameHash) revert NameMismatch();",
+  "new": ""
+ },
+ {
+  "name": "key attributes unchecked",
+  "old": "if (a & need != need || a & 0x10000 != 0 || a & 0x20000 != 0) revert BadPublicArea();",
+  "new": ""
+ },
+ {
+  "name": "fixedTPM not required",
+  "old": "uint32 need = 0x2 | 0x10 | 0x20 | 0x40000;",
+  "new": "uint32 need = 0x10 | 0x20 | 0x40000;"
+ },
+ {
+  "name": "fixedParent not required",
+  "old": "uint32 need = 0x2 | 0x10 | 0x20 | 0x40000;",
+  "new": "uint32 need = 0x2 | 0x20 | 0x40000;"
+ },
+ {
+  "name": "sensitiveDataOrigin not required",
+  "old": "uint32 need = 0x2 | 0x10 | 0x20 | 0x40000;",
+  "new": "uint32 need = 0x2 | 0x10 | 0x40000;"
+ },
+ {
+  "name": "sign not required",
+  "old": "uint32 need = 0x2 | 0x10 | 0x20 | 0x40000;",
+  "new": "uint32 need = 0x2 | 0x10 | 0x20;"
+ },
+ {
+  "name": "restricted keys accepted",
+  "old": "a & 0x10000 != 0 ||",
+  "new": ""
+ },
+ {
+  "name": "decrypt keys accepted",
+  "old": "|| a & 0x20000 != 0",
+  "new": ""
+ },
+ {
+  "name": "key size unchecked",
+  "old": "if (_u16(p, o + 6) != 2048) revert BadPublicArea();",
+  "new": ""
+ },
+ {
+  "name": "signature scheme unchecked",
+  "old": "if (_u16(p, o + 2) != 0x0014) revert BadPublicArea();",
+  "new": ""
+ },
+ {
+  "name": "rebinding after pledge allowed",
+  "old": "if (bond != address(0)) revert AlreadyPledged(bond);\n        if (keccak256(secret)",
+  "new": "if (keccak256(secret)"
+ },
+ {
+  "name": "double reveal allowed",
+  "old": "if (c.revealed) revert AlreadyRevealed();\n        address bond",
+  "new": "address bond"
+ },
+ {
+  "name": "seed accepted before reveal",
+  "old": "if (!c.revealed) revert NotRevealed();",
+  "new": ""
+ },
+ {
+  "name": "seed open to anyone",
+  "old": "if (msg.sender != c.challenger) revert NotChallenger();",
+  "new": ""
+ },
+ {
+  "name": "second pledge allowed",
+  "old": "if (current != address(0)) revert AlreadyPledged(current);",
+  "new": ""
+ },
+ {
+  "name": "pledge signature unchecked",
+  "old": "if (!RSA.pkcs1Sha256(pledgeMessage(ekHash, bond), signature, hex\"010001\", modulus)) revert BadSignature();",
+  "new": ""
+ },
+ {
+  "name": "pledge message drops the bond",
+  "old": "abi.encodePacked(\"BOXBOND-PLEDGE\", address(this), block.chainid, ekHash, bond)",
+  "new": "abi.encodePacked(\"BOXBOND-PLEDGE\", address(this), block.chainid, ekHash)"
+ },
+ {
+  "name": "batch caller unchecked",
+  "old": "if (bond == address(0) || msg.sender != bond) revert NotPledgedBond();",
+  "new": "if (bond == address(0)) revert NotPledgedBond();"
+ },
+ {
+  "name": "batch signature unchecked",
+  "old": "if (!RSA.pkcs1Sha256(batchMessage(ekHash, nonce, root, total), signature, hex\"010001\", receiptModulus[ekHash])) {\n            revert BadSignature();\n        }",
+  "new": ""
+ },
+ {
+  "name": "batch nonce not advanced",
+  "old": "nextNonce[ekHash] = nonce + 1;",
+  "new": ""
+ },
+ {
+  "name": "batch message drops the total",
+  "old": "ekHash, nonce, root, total);\n    }",
+  "new": "ekHash, nonce, root);\n    }"
+ },
+ {
+  "name": "batch message drops the root",
+  "old": "ekHash, nonce, root, total);\n    }",
+  "new": "ekHash, nonce, total);\n    }"
+ },
+ {
+  "name": "batch message drops the nonce",
+  "old": "ekHash, nonce, root, total);\n    }",
+  "new": "ekHash, root, total);\n    }"
+ },
+ {
+  "name": "admin check removed",
+  "old": "if (msg.sender != admin) revert NotAdmin();",
+  "new": ""
+ },
+ {
+  "name": "non-minimal integers accepted",
+  "old": "if (l > 1 && uint8(b[st]) == 0 && uint8(b[st + 1]) & 0x80 == 0) revert BadCert();",
+  "new": ""
+ },
+ {
+  "name": "non-minimal lengths accepted",
+  "old": "if (l < (n == 1 ? 0x80 : 0x100)) revert BadCert();",
+  "new": ""
+ },
+ {
+  "name": "modulus size unchecked",
+  "old": "if (nl != 257 || uint8(t[ns]) != 0x00 || uint8(t[ns + 1]) & 0x80 == 0) revert BadCert();",
+  "new": "if (uint8(t[ns]) != 0x00) revert BadCert();"
+ },
+ {
+  "name": "SPKI algorithm unchecked",
+  "old": "if (!_matches(t, j, RSA_ENCRYPTION)) revert BadCert();",
+  "new": ""
+ }
+]
