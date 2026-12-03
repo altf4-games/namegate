@@ -6,8 +6,15 @@ import { execFileSync } from "node:child_process";
 
 const host = () => process.env.TPM_HOST ?? "optiplex";
 
+/** Selects which receipt key the remote tools load (TPM_KEY_DIR on the TPM host); the default is the tools' own default. */
+export function withKeyDir(script: string, keyDir = process.env.TPM_KEY_DIR): string {
+  if (!keyDir) return script;
+  if (!/^[\w./~-]+$/.test(keyDir)) throw new Error(`TPM_KEY_DIR has characters that are not allowed: ${keyDir}`);
+  return `export KEY_DIR=${keyDir}; ${script}`;
+}
+
 function remote(script: string, input: Buffer): Buffer {
-  return execFileSync("ssh", [host(), script], { input, maxBuffer: 1 << 20, stdio: ["pipe", "pipe", "pipe"] });
+  return execFileSync("ssh", [host(), withKeyDir(script)], { input, maxBuffer: 1 << 20, stdio: ["pipe", "pipe", "pipe"] });
 }
 
 export const remoteSign =

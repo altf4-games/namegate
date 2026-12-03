@@ -11,7 +11,7 @@ import { mkdtempSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { remoteActivate, remoteSign } from "../src/host.js";
+import { remoteActivate, remoteSign, withKeyDir } from "../src/host.js";
 
 function toolDir(activateBody: string, signBody: string) {
   const home = mkdtempSync(join(tmpdir(), "box-host-"));
@@ -43,4 +43,10 @@ test("a refused activation exits non-zero and leaves the chip's error line on st
     () => run(home, remoteActivate, Buffer.from("credential")),
     (e: { stderr: Buffer; status: number }) => e.status === 1 && e.stderr.toString().includes("integrity check failed"),
   );
+});
+
+test("a key directory is exported to the remote tools, and only plain path characters are allowed", () => {
+  assert.equal(withKeyDir("run", undefined), "run");
+  assert.equal(withKeyDir("run", "~/work/key2"), "export KEY_DIR=~/work/key2; run");
+  for (const bad of ["a b", "a;rm -rf /", "$(id)", "a'b", "a\nb"]) assert.throws(() => withKeyDir("run", bad), bad);
 });
