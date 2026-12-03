@@ -19,6 +19,9 @@ contract TpmTrustTest is Test {
     bytes32 constant ROOT_X = 0xfbfdb8ad81366f3f9e623236c736fda287574591a6dce07b78ca008814328b10;
     bytes32 constant ROOT_Y = 0x228925e0b1378a8a57583dc7aeec637fdbe42cc0c9ad378ade15a1db2492e324;
 
+    /// Stand-in bytes for the credential blob; the contract only publishes them, it never parses them.
+    bytes constant CREDENTIAL = hex"badcc0de00000001";
+
     bytes ek;
     bytes pub;
     bytes secret;
@@ -70,7 +73,7 @@ contract TpmTrustTest is Test {
     function _bound() internal returns (uint256 id) {
         _verified();
         vm.prank(CHALLENGER);
-        id = trust.challenge(ekHash, keyName, keccak256(secret));
+        id = trust.challenge(ekHash, keyName, keccak256(secret), CREDENTIAL);
         trust.reveal(id, secret, pub);
     }
 
@@ -86,7 +89,7 @@ contract TpmTrustTest is Test {
         assertGt(trust.ekVerifiedAt(ekHash), 0);
 
         vm.prank(CHALLENGER);
-        uint256 id = trust.challenge(ekHash, keyName, keccak256(secret));
+        uint256 id = trust.challenge(ekHash, keyName, keccak256(secret), CREDENTIAL);
         trust.reveal(id, secret, pub);
         assertEq(trust.receiptModulus(ekHash).length, 256);
 
@@ -152,14 +155,23 @@ contract TpmTrustTest is Test {
 
     // ---- step 2: commit and reveal ----------------------------------------------------------------
 
+    /// The credential travels on chain: the box reads it from this event, and an auditor can recompute it from the seed.
+    function test_theChallengeEventCarriesTheCredential() public {
+        _verified();
+        vm.expectEmit(true, true, false, true);
+        emit TpmTrust.Challenged(0, ekHash, keyName, keccak256(secret), CHALLENGER, CREDENTIAL);
+        vm.prank(CHALLENGER);
+        trust.challenge(ekHash, keyName, keccak256(secret), CREDENTIAL);
+    }
+
     function test_challengeNeedsAVerifiedChip() public {
         vm.expectRevert(TpmTrust.UnknownEk.selector);
-        trust.challenge(ekHash, keyName, keccak256(secret));
+        trust.challenge(ekHash, keyName, keccak256(secret), CREDENTIAL);
     }
 
     function test_aWrongSecretIsRejected() public {
         _verified();
-        uint256 id = trust.challenge(ekHash, keyName, keccak256(secret));
+        uint256 id = trust.challenge(ekHash, keyName, keccak256(secret), CREDENTIAL);
         bytes memory wrong = secret;
         wrong[0] = bytes1(uint8(wrong[0]) ^ 0x01);
         vm.expectRevert(TpmTrust.BadCommit.selector);
@@ -168,7 +180,7 @@ contract TpmTrustTest is Test {
 
     function test_aPublicAreaThatDoesNotMatchTheChallengedNameIsRejected() public {
         _verified();
-        uint256 id = trust.challenge(ekHash, keccak256("some other key"), keccak256(secret));
+        uint256 id = trust.challenge(ekHash, keccak256("some other key"), keccak256(secret), CREDENTIAL);
         vm.expectRevert(TpmTrust.NameMismatch.selector);
         trust.reveal(id, secret, pub);
     }
@@ -190,7 +202,7 @@ contract TpmTrustTest is Test {
             bytes memory p = pub;
             p[offsets[i]] = bytes1(uint8(p[offsets[i]]) ^ flips[i]);
             _verifiedOnce();
-            uint256 id = trust.challenge(ekHash, _nameHash(p), keccak256(secret));
+            uint256 id = trust.challenge(ekHash, _nameHash(p), keccak256(secret), CREDENTIAL);
             vm.expectRevert(TpmTrust.BadPublicArea.selector);
             trust.reveal(id, secret, p);
         }
@@ -200,7 +212,7 @@ contract TpmTrustTest is Test {
         bytes memory p = pub;
         p[5] = bytes1(uint8(p[5]) | 0x02);
         _verifiedOnce();
-        uint256 id = trust.challenge(ekHash, _nameHash(p), keccak256(secret));
+        uint256 id = trust.challenge(ekHash, _nameHash(p), keccak256(secret), CREDENTIAL);
         vm.expectRevert(TpmTrust.BadPublicArea.selector);
         trust.reveal(id, secret, p);
     }
@@ -209,7 +221,7 @@ contract TpmTrustTest is Test {
         bytes memory p = new bytes(pub.length - 1);
         for (uint256 i = 0; i < p.length; i++) p[i] = pub[i];
         _verifiedOnce();
-        uint256 id = trust.challenge(ekHash, _nameHash(p), keccak256(secret));
+        uint256 id = trust.challenge(ekHash, _nameHash(p), keccak256(secret), CREDENTIAL);
         vm.expectRevert();
         trust.reveal(id, secret, p);
     }
@@ -231,7 +243,7 @@ contract TpmTrustTest is Test {
     function test_theSeedIsRefusedBeforeTheSecretIsRevealed() public {
         _verified();
         vm.prank(CHALLENGER);
-        uint256 id = trust.challenge(ekHash, keyName, keccak256(secret));
+        uint256 id = trust.challenge(ekHash, keyName, keccak256(secret), CREDENTIAL);
         vm.prank(CHALLENGER);
         vm.expectRevert(TpmTrust.NotRevealed.selector);
         trust.revealSeed(id, hex"0102");
@@ -272,7 +284,7 @@ contract TpmTrustTest is Test {
     function test_aPledgedChipCannotBeRebound() public {
         _pledged();
         vm.prank(CHALLENGER);
-        uint256 id = trust.challenge(ekHash, keyName, keccak256(secret));
+        uint256 id = trust.challenge(ekHash, keyName, keccak256(secret), CREDENTIAL);
         vm.expectRevert(abi.encodeWithSelector(TpmTrust.AlreadyPledged.selector, BOND));
         trust.reveal(id, secret, pub);
     }

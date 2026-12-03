@@ -58,7 +58,7 @@ contract TpmTrust {
 
     event RootTrusted(bytes32 x, bytes32 y);
     event EkVerified(bytes32 indexed ekHash, bytes modulus);
-    event Challenged(uint256 indexed id, bytes32 indexed ekHash, bytes32 nameHash, bytes32 commit, address challenger);
+    event Challenged(uint256 indexed id, bytes32 indexed ekHash, bytes32 nameHash, bytes32 commit, address challenger, bytes credential);
     event Bound(uint256 indexed id, bytes32 indexed ekHash, bytes32 nameHash);
     event SeedRevealed(uint256 indexed id, bytes seed);
     event Pledged(bytes32 indexed ekHash, address indexed bond);
@@ -110,13 +110,15 @@ contract TpmTrust {
     // ---- step 2: the same chip holds the receipt key --------------------------------------------------
 
     /// `nameHash` is the TPM name of the receipt key (nameAlg ‖ SHA-256(publicArea)) the credential was
-    /// made for, `commit` is keccak256(secret). Anyone may challenge; the challenger's independence is what
-    /// makes the result worth anything.
-    function challenge(bytes32 ekHash, bytes32 nameHash, bytes32 commit) external returns (uint256 id) {
+    /// made for, `commit` is keccak256(secret), `credential` is the MakeCredential output the box feeds to
+    /// ActivateCredential. The credential is only emitted, never stored or parsed: the box reads it from the
+    /// event and an auditor recomputes it from the seed material. Anyone may challenge; the challenger's
+    /// independence is what makes the result worth anything.
+    function challenge(bytes32 ekHash, bytes32 nameHash, bytes32 commit, bytes calldata credential) external returns (uint256 id) {
         if (ekVerifiedAt[ekHash] == 0) revert UnknownEk();
         id = challenges.length;
         challenges.push(Challenge(ekHash, nameHash, commit, msg.sender, false, false));
-        emit Challenged(id, ekHash, nameHash, commit, msg.sender);
+        emit Challenged(id, ekHash, nameHash, commit, msg.sender, credential);
     }
 
     /// `publicArea` is the receipt key's TPMT_PUBLIC (without the size prefix); `secret` is what only the chip could recover.
@@ -133,8 +135,9 @@ contract TpmTrust {
         emit Bound(id, c.ekHash, c.nameHash);
     }
 
-    /// Publishing the seed lets anyone recompute the credential and see it targeted the verified EK. The seed
-    /// also decrypts the credential, so it is only accepted once the secret itself is public.
+    /// Publishing the seed material (the MakeCredential seed and the OAEP randomness) lets anyone recompute the
+    /// credential byte for byte and see it targeted the verified EK. The seed also decrypts the credential, so it
+    /// is only accepted once the secret itself is public.
     function revealSeed(uint256 id, bytes calldata seed) external {
         Challenge storage c = challenges[id];
         if (msg.sender != c.challenger) revert NotChallenger();
