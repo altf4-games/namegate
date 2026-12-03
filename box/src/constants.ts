@@ -12,9 +12,10 @@ export const NUVOTON_ROOT_CA_2110 = {
   certSha256: "4aebe77a51ed29959a7f9f5e07a24a558dee8167f3985d724995a541c258dfda",
 } as const;
 
-export const MIRROR_NODE_TESTNET = "https://testnet.mirrornode.hedera.com/api/v1";
+export const MIRROR_NODE_ORIGIN = "https://testnet.mirrornode.hedera.com";
+export const MIRROR_NODE_TESTNET = `${MIRROR_NODE_ORIGIN}/api/v1`;
 
 /** TpmTrust on Hedera testnet (deployed 2026-12-03; override with TPM_TRUST_ADDRESS). */
-export const TPM_TRUST_TESTNET = "0xbb7f499240d63bbf30935281985b5d51275bb8f6" as const;
+export const TPM_TRUST_TESTNET = "0x71e3482f5c5e9dab95168cbbcf7fbfeb69e14fcf" as const;
 
 export const trustAddress = (): `0x${string}` => (process.env.TPM_TRUST_ADDRESS ?? TPM_TRUST_TESTNET) as `0x${string}`;

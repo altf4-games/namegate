@@ -2,7 +2,7 @@
 // from what the contract verified on chain (not from the box), builds a credential bound to the receipt key's
 // TPM name, and posts it with a commitment to the secret. It never needs a TPM.
 
-import { keccak256, type Hex, type PublicClient, type WalletClient, type Account } from "viem";
+import { keccak256, type Hex, type WalletClient, type Account } from "viem";
 import { randomBytes } from "node:crypto";
 import { makeCredential, nameOf, type SeedMaterial } from "./credential.js";
 import { readEvents } from "./logs.js";
@@ -29,7 +29,6 @@ export async function postChallenge(p: {
   address: `0x${string}`;
   client: WalletClient;
   account: Account;
-  reader: PublicClient;
   ekHash: Hex;
   receiptPublicArea: Buffer;
 }): Promise<PostedChallenge> {
@@ -44,9 +43,11 @@ export async function postChallenge(p: {
     }),
   );
   if (outcome.status !== "success") throw new Error("challenge reverted");
-  const receipt = await p.reader.getTransactionReceipt({ hash: outcome.hash });
-  const events = await readEvents(p.address, "Challenged", p.ekHash);
-  const mine = events.find((e) => e.txHash.toLowerCase() === receipt.transactionHash.toLowerCase());
+  // The mirror node's log records carry Hedera's own transaction hash, not the Ethereum one, so find the event by
+  // its commitment (the challenger knows the hash of its own secret).
+  const commit = keccak256(`0x${secret.toString("hex")}` as Hex);
+  const events = await readEvents(p.address, "Challenged");
+  const mine = events.find((e) => e.eventName === "Challenged" && e.args.commit === commit && e.args.challenger.toLowerCase() === p.account.address.toLowerCase());
   if (!mine || mine.eventName !== "Challenged") throw new Error("the Challenged event is not on chain");
   return { id: mine.args.id, ekHash: p.ekHash, name, secret, material, credential: file, txHash: outcome.hash };
 }

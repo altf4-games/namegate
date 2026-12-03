@@ -15,7 +15,7 @@ async function main() {
   const { account, client } = walletFromEnv("BOX_CHALLENGER_KEY");
   const ekHash = ekHashOf(ekModulusFromCert(Buffer.from(readFileSync(certFile, "utf8").trim(), "hex")));
   const posted = await postChallenge({
-    address: trustAddress(), client, account, reader: publicClient, ekHash,
+    address: trustAddress(), client, account, ekHash,
     receiptPublicArea: Buffer.from(readFileSync(areaFile, "utf8").trim(), "hex"),
   });
   writeFileSync(stateOut, JSON.stringify({

@@ -30,7 +30,7 @@ async function main() {
   console.log(`software key public area: ${area.length} bytes, attributes forged to look like a TPM key\n`);
 
   const { account, client } = walletFromEnv("BOX_CHALLENGER_KEY");
-  const posted = await postChallenge({ address, client, account, reader: publicClient, ekHash, receiptPublicArea: area });
+  const posted = await postChallenge({ address, client, account, ekHash, receiptPublicArea: area });
 
   const real = activateOnTpm(posted.credential);
   console.log("real chip asked to activate it: " + ("refused" in real ? `REFUSED (${real.refused})` : "RELEASED A SECRET (unexpected)"));
