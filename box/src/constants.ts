@@ -31,3 +31,15 @@ export const BOND_SERVICER_TESTNET = "0x693071b7387d0374d51426f2d7999577cefa60bc
 export const FEE_VAULT_TESTNET = "0x692ef1551957672377b2fc5d3b5220703e4c0992" as const;
 
 export const trustAddress = (): `0x${string}` => (process.env.TPM_TRUST_ADDRESS ?? TPM_TRUST_TESTNET) as `0x${string}`;
+
+/**
+ * The instance the box service runs against (current ABI, deployed 2026-12-04): its TpmTrust, the servicer the chip
+ * is pledged to (account 0.0.11718059, which is also where x402 payments are sent) and the fee vault that pays for its
+ * scheduled calls. The box and the scripts read these from the environment; these records say which ones were live.
+ */
+export const BOX_INSTANCE_TESTNET = {
+  trust: "0x52fac6f5cff99321e62156c7242dee60f1e90297",
+  servicer: "0x1349632fef7db1070061e5d76c3d2bcff52ecef6",
+  servicerAccount: "0.0.11718059",
+  vault: "0xf582414b85430cc37d14ee4c07c81bc9afb4c597",
+} as const;

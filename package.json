@@ -7,7 +7,7 @@
   "scripts": {
     "postinstall": "node scripts/fix-ccip-imports.cjs",
     "test": "npm run test:unit && npm run test:contracts",
-    "test:unit": "node --import tsx --test shared/test/normalizePrivateKey.test.ts shared/test/cli.test.ts shared/test/tx.test.ts ens/test/constants.test.ts ens/test/label.test.ts ens/test/compliance.test.ts ens/test/dnsEncode.test.ts ens/test/abi.test.ts ens/test/registryAnyId.test.ts ens/test/beaconNode.test.ts ens/test/beaconRecord.test.ts ens/test/writeValidation.test.ts hedera/test/constants.test.ts hedera/test/client.test.ts box/test/credential.test.ts box/test/ek.test.ts box/test/host.test.ts box/test/gasRetry.test.ts box/test/receipts.test.ts box/test/request.test.ts",
+    "test:unit": "node --import tsx --test shared/test/normalizePrivateKey.test.ts shared/test/cli.test.ts shared/test/tx.test.ts ens/test/constants.test.ts ens/test/label.test.ts ens/test/compliance.test.ts ens/test/dnsEncode.test.ts ens/test/abi.test.ts ens/test/registryAnyId.test.ts ens/test/beaconNode.test.ts ens/test/beaconRecord.test.ts ens/test/writeValidation.test.ts hedera/test/constants.test.ts hedera/test/client.test.ts box/test/credential.test.ts box/test/ek.test.ts box/test/host.test.ts box/test/gasRetry.test.ts box/test/receipts.test.ts box/test/request.test.ts box/test/app.test.ts box/test/batch.test.ts",
     "test:contracts": "hardhat test",
     "test:box": "forge test",
     "verify": "npm run test:unit && npm run test:contracts && npm run test:box",
@@ -74,7 +74,8 @@
     "box:servicer-revenue": "node --import tsx box/scripts/12-servicer-revenue.ts",
     "box:run-chain": "node --import tsx box/scripts/13-run-coupon-chain.ts",
     "box:dry-vault": "node --import tsx box/scripts/14-dry-vault-recovery.ts",
-    "box:x402-probe": "node --import tsx box/scripts/20-x402-probe.ts"
+    "box:x402-probe": "node --import tsx box/scripts/20-x402-probe.ts",
+    "box:pay": "node --import tsx box/scripts/21-pay-box.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.90.1",
