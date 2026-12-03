@@ -138,8 +138,9 @@ contract BondServicerIntegrationTest is Test {
     function test_theCouponReachesARealHolderThroughTheRealDistributor() public {
         _cash(totals[0]);
         s.settleBatch(roots[0], totals[0], batch0Sig);
+        uint256 seq = s.scheduleSeq();
         vm.prank(address(vault));
-        s.payCoupon();
+        s.payCoupon(seq);
         assertEq(address(distributor).balance, DUE);
 
         uint256 before = HOLDER.balance;

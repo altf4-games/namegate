@@ -33,6 +33,10 @@ contract BondServicer {
     /// schedules the next, so 2M (measured on Hedera testnet).
     uint256 internal constant SCHEDULE_GAS = 2_000_000;
     int64 internal constant SUCCESS = 22;
+    /// How long past its due second a tick may be before the chain counts as stalled and `kick` may replace it.
+    /// A scheduled call runs at its expiry second (measured), so a tick this late is not coming: on testnet a vault
+    /// below the execution hold made the call fail INSUFFICIENT_PAYER_BALANCE and nothing woke the contract.
+    uint256 public constant STALL_GRACE = 120;
 
     ITpmTrust public immutable trust;
     bytes32 public immutable ekHash;
@@ -57,6 +61,9 @@ contract BondServicer {
     bool public running;
     uint256 public couponsDone;
     uint256 public nextCouponAt;
+    /// Numbers every schedule this contract creates. A tick carries its number and only the latest one counts, so a
+    /// schedule that a `kick` replaced can never pay a second coupon if it runs late.
+    uint256 public scheduleSeq;
 
     uint256 public totalCredited;
     uint256 public totalToppedUp;
@@ -130,6 +137,11 @@ contract BondServicer {
         return bal > owed ? bal - owed : 0;
     }
 
+    /// A tick is overdue by more than `STALL_GRACE` while the contract still believes the chain is running.
+    function stalled() public view returns (bool) {
+        return running && block.timestamp > nextCouponAt + STALL_GRACE;
+    }
+
     /// What the reserve must hold for the next coupon to be paid in full.
     function target() public view returns (uint256) {
         return couponDue + arrears;
@@ -177,11 +189,12 @@ contract BondServicer {
         _scheduleOrRevert(firstDelay);
     }
 
-    /// Restarts a chain that died (the Schedule Service refused, the vault could not sign or ran out of funds).
-    /// Permissionless: it only ever schedules this contract's own tick, paid by the vault. It reverts if the
-    /// schedule or the signature is refused, so the caller sees why it did not restart.
+    /// Restarts a chain that died: the Schedule Service refused, the vault could not sign, or a scheduled call
+    /// never ran (a vault below the execution hold, which leaves `running` true: see `stalled`). Permissionless: it
+    /// only ever schedules this contract's own tick, paid by the vault, and supersedes any older schedule. It
+    /// reverts if the schedule or the signature is refused, so the caller sees why it did not restart.
     function kick() external {
-        if (running) revert AlreadyRunning();
+        if (running && !stalled()) revert AlreadyRunning();
         if (couponsDone >= couponCount) revert AlreadyMatured();
         _scheduleOrRevert(period);
     }
@@ -194,8 +207,10 @@ contract BondServicer {
 
     /// The scheduled tick. A scheduled call runs with its payer as sender, and the vault has no function that calls
     /// this, so only the Schedule Service can run it. It must never revert on a short reserve: see rule 4.
-    function payCoupon() external {
+    function payCoupon(uint256 seq) external {
         if (msg.sender != vault) revert NotScheduler();
+        // A schedule that a `kick` replaced does nothing, so it cannot pay a coupon twice or start a second chain.
+        if (seq != scheduleSeq) return;
         // A duplicate or stale scheduled call after the last coupon must not record a coupon that does not exist.
         if (couponsDone >= couponCount) return;
         uint256 due = couponDue + arrears;
@@ -268,6 +283,7 @@ contract BondServicer {
     /// true only if both succeed: an unsigned schedule never executes (measured on Hedera testnet).
     function _schedule(uint256 delay) internal returns (int64 rc, int64 signRc) {
         uint256 at = block.timestamp + delay;
+        uint256 seq = ++scheduleSeq;
         (bool callOk, bytes memory ret) = HSS.call(
             abi.encodeWithSignature(
                 "scheduleCallWithPayer(address,address,uint256,uint256,uint64,bytes)",
@@ -276,7 +292,7 @@ contract BondServicer {
                 at,
                 SCHEDULE_GAS,
                 uint64(0),
-                abi.encodeCall(this.payCoupon, ())
+                abi.encodeCall(this.payCoupon, (seq))
             )
         );
         address schedule;

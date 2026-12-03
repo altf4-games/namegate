@@ -71,8 +71,9 @@ contract BondServicerTest is Test {
 
     /// The Schedule Service runs a scheduled call with the payer as the sender (measured on Hedera testnet).
     function _tick() internal {
+        uint256 seq = s.scheduleSeq();
         vm.prank(address(vault));
-        s.payCoupon();
+        s.payCoupon(seq);
     }
 
     function _start() internal {
@@ -253,17 +254,17 @@ contract BondServicerTest is Test {
 
     function test_onlyTheVaultMayRunTheTick() public {
         vm.expectRevert(BondServicer.NotScheduler.selector);
-        s.payCoupon();
+        s.payCoupon(0);
         vm.prank(OPERATOR);
         vm.expectRevert(BondServicer.NotScheduler.selector);
-        s.payCoupon();
+        s.payCoupon(0);
         vm.prank(ISSUER);
         vm.expectRevert(BondServicer.NotScheduler.selector);
-        s.payCoupon();
+        s.payCoupon(0);
         // the servicer itself is not the scheduler any more: the payer is
         vm.prank(address(s));
         vm.expectRevert(BondServicer.NotScheduler.selector);
-        s.payCoupon();
+        s.payCoupon(0);
     }
 
     function test_theTickSchedulesTheNextCallToItselfWithTheGasTheScheduleServiceNeeds() public {
@@ -275,10 +276,11 @@ contract BondServicerTest is Test {
         assertEq(c.expiry, t0 + PERIOD);
         assertEq(c.gasLimit, 2_000_000);
         assertEq(c.value, 0);
-        assertEq(c.data, abi.encodeCall(BondServicer.payCoupon, ()));
+        assertEq(c.data, abi.encodeCall(BondServicer.payCoupon, (uint256(1))), "the first schedule carries sequence 1");
         vm.warp(t0 + PERIOD);
         _tick();
         assertEq(hss.last().expiry, t0 + 2 * PERIOD);
+        assertEq(hss.last().data, abi.encodeCall(BondServicer.payCoupon, (uint256(2))));
     }
 
     function test_noCallIsScheduledAfterTheLastCoupon() public {
@@ -362,8 +364,9 @@ contract BondServicerTest is Test {
         vm.deal(address(t), 100);
         t.settleBatch(keccak256("r"), 100, hex"00");
         assertEq(t.reserve(), 100);
+        uint256 seq = t.scheduleSeq();
         vm.prank(address(v));
-        t.payCoupon();
+        t.payCoupon(seq);
         assertEq(t.reserve(), 100, "the money stays in the reserve");
         assertEq(t.arrears(), 100);
         assertTrue(t.sweep());
@@ -449,6 +452,103 @@ contract BondServicerTest is Test {
         _tick();
         assertFalse(s.running());
         hss.setSignRc(0);
+        vm.prank(PAYER);
+        s.kick();
+        assertTrue(s.running());
+    }
+
+    // ---- a chain that stalled (the vault ran dry: the scheduled call failed INSUFFICIENT_PAYER_BALANCE on testnet) ----
+
+    function test_aChainWhoseFirstTickNeverRanCanBeKickedAfterTheGrace() public {
+        _start();
+        uint256 due = s.nextCouponAt();
+        assertFalse(s.stalled());
+        vm.warp(due + s.STALL_GRACE());
+        assertFalse(s.stalled(), "exactly at the grace boundary the tick may still be on its way");
+        vm.prank(PAYER);
+        vm.expectRevert(BondServicer.AlreadyRunning.selector);
+        s.kick();
+        vm.warp(due + s.STALL_GRACE() + 1);
+        assertTrue(s.stalled());
+        uint256 calls = hss.callCount();
+        vm.prank(PAYER);
+        s.kick();
+        assertEq(hss.callCount(), calls + 1);
+        assertEq(hss.signedCount(), calls + 1, "the replacement is signed by the vault too");
+        assertFalse(s.stalled(), "the replacement resets the clock");
+        assertTrue(s.running());
+    }
+
+    function test_aTickIsStalledTwoMinutesAndOneSecondAfterItsDueSecond() public {
+        _start();
+        uint256 due = s.nextCouponAt();
+        vm.warp(due + 120);
+        assertFalse(s.stalled());
+        vm.warp(due + 121);
+        assertTrue(s.stalled());
+    }
+
+    function test_aKickedReplacementSupersedesTheStalledTick() public {
+        _revenue(100);
+        _start();
+        uint256 stale = s.scheduleSeq();
+        vm.warp(s.nextCouponAt() + s.STALL_GRACE() + 1);
+        vm.prank(PAYER);
+        s.kick();
+        assertEq(s.scheduleSeq(), stale + 1);
+        // the old schedule finally runs late: it must do nothing
+        uint256 calls = hss.callCount();
+        vm.prank(address(vault));
+        s.payCoupon(stale);
+        assertEq(s.couponsDone(), 0, "no coupon from a superseded schedule");
+        assertEq(address(distributor).balance, 0);
+        assertEq(hss.callCount(), calls, "and it schedules nothing");
+        // the replacement is the one that pays
+        vm.prank(address(vault));
+        s.payCoupon(stale + 1);
+        assertEq(s.couponsDone(), 1);
+        assertEq(address(distributor).balance, 100);
+    }
+
+    function test_aTickWithTheWrongSequenceNeverReverts() public {
+        _start();
+        vm.prank(address(vault));
+        s.payCoupon(99); // a future number
+        assertEq(s.couponsDone(), 0);
+        assertTrue(s.running());
+    }
+
+    function test_theSequenceAdvancesOnEveryScheduleAndNotOtherwise() public {
+        assertEq(s.scheduleSeq(), 0);
+        _start();
+        assertEq(s.scheduleSeq(), 1);
+        _tick();
+        assertEq(s.scheduleSeq(), 2);
+        _tick();
+        assertEq(s.scheduleSeq(), 3);
+        _tick(); // last coupon: nothing scheduled
+        assertEq(s.scheduleSeq(), 3);
+    }
+
+    function test_aStalledChainOfAMaturedBondCannotBeKicked() public {
+        _start();
+        _tick();
+        _tick();
+        _tick();
+        vm.warp(block.timestamp + 10 days);
+        vm.expectRevert(BondServicer.AlreadyMatured.selector);
+        s.kick();
+        assertFalse(s.stalled(), "a matured bond is not a stalled chain");
+    }
+
+    function test_aKickThatTheScheduleServiceRefusesLeavesTheChainStalledSoItCanBeTriedAgain() public {
+        _start();
+        vm.warp(s.nextCouponAt() + s.STALL_GRACE() + 1);
+        hss.setRc(-1);
+        vm.prank(PAYER);
+        vm.expectRevert(abi.encodeWithSelector(BondServicer.ScheduleRefused.selector, int64(-1)));
+        s.kick();
+        hss.setRc(0);
         vm.prank(PAYER);
         s.kick();
         assertTrue(s.running());

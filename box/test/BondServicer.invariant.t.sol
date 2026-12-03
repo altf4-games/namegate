@@ -21,6 +21,8 @@ contract ServicerHandler is Test {
     uint256 public ticks;
     uint256 public settles;
     bool public reserveFirstViolated;
+    /// Set if a tick carrying an old sequence number ever changed anything.
+    bool public staleTickChangedState;
     /// Every unit the handler sent in (cash and top-ups), to compare with what the contract holds.
     uint256 public cashIn;
 
@@ -60,8 +62,9 @@ contract ServicerHandler is Test {
 
     function tick() external {
         ticks++;
+        uint256 seq = s.scheduleSeq();
         vm.prank(vault);
-        try s.payCoupon() {} catch {
+        try s.payCoupon(seq) {} catch {
             tickReverts++;
         }
     }
@@ -75,6 +78,27 @@ contract ServicerHandler is Test {
         hss.setReverts(mode == 2);
         hss.setSignRc(mode == 3 ? int64(-2) : int64(0));
         hss.setSignReverts(mode == 4);
+    }
+
+    /// A schedule that a kick replaced runs late: it must change nothing.
+    function staleTick() external {
+        uint256 seq = s.scheduleSeq();
+        if (seq == 0) return;
+        uint256 doneBefore = s.couponsDone();
+        uint256 reserveBefore = s.reserve();
+        uint256 arrearsBefore = s.arrears();
+        uint256 callsSeq = s.scheduleSeq();
+        vm.prank(vault);
+        s.payCoupon(seq - 1);
+        if (s.couponsDone() != doneBefore || s.reserve() != reserveBefore || s.arrears() != arrearsBefore || s.scheduleSeq() != callsSeq) {
+            staleTickChangedState = true;
+        }
+    }
+
+    /// Time passes, so chains stall and kicks replace them.
+    function wait(uint256 secs) external {
+        secs = bound(secs, 1, 3 days);
+        vm.warp(vm.getBlockTimestamp() + secs);
     }
 
     function withdraw() external {
@@ -160,6 +184,10 @@ contract BondServicerInvariantTest is Test {
 
     function invariant_theOperatorIsNeverOwedBeforeTheReserveIsFull() public view {
         assertFalse(h.reserveFirstViolated());
+    }
+
+    function invariant_aSupersededTickChangesNothing() public view {
+        assertFalse(h.staleTickChangedState());
     }
 
     function invariant_couponsNeverExceedTheCount() public view {

@@ -106,8 +106,8 @@
  },
  {
   "name": "kick works while running",
-  "old": "function kick() external {\n        if (running) revert AlreadyRunning();",
-  "new": "function kick() external {"
+  "old": "if (running && !stalled()) revert AlreadyRunning();",
+  "new": ""
  },
  {
   "name": "kick works after maturity",
@@ -188,5 +188,30 @@
   "name": "top-up not added to the reserve",
   "old": "reserve += msg.value;\n        totalToppedUp += msg.value;",
   "new": "totalToppedUp += msg.value;"
+ },
+ {
+  "name": "superseded tick still counts",
+  "old": "if (seq != scheduleSeq) return;",
+  "new": ""
+ },
+ {
+  "name": "schedule number not advanced",
+  "old": "uint256 seq = ++scheduleSeq;",
+  "new": "uint256 seq = scheduleSeq;"
+ },
+ {
+  "name": "a stalled chain is never stalled",
+  "old": "block.timestamp > nextCouponAt + STALL_GRACE;",
+  "new": "false;"
+ },
+ {
+  "name": "stall grace ignored",
+  "old": "block.timestamp > nextCouponAt + STALL_GRACE;",
+  "new": "block.timestamp > nextCouponAt;"
+ },
+ {
+  "name": "stall grace doubled",
+  "old": "uint256 public constant STALL_GRACE = 120;",
+  "new": "uint256 public constant STALL_GRACE = 240;"
  }
 ]
