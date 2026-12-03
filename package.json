@@ -68,7 +68,8 @@
     "box:pledge": "node --import tsx box/scripts/06-pledge.ts",
     "box:settle-batch": "node --import tsx box/scripts/07-settle-batch.ts",
     "box:demo-software-cert": "node --import tsx box/scripts/08-demo-software-cert.ts",
-    "box:demo-software-key": "node --import tsx box/scripts/09-demo-software-key.ts"
+    "box:demo-software-key": "node --import tsx box/scripts/09-demo-software-key.ts",
+    "box:audit": "node --import tsx box/scripts/10-audit-challenge.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.87.0",

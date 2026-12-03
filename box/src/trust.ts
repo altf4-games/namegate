@@ -20,7 +20,7 @@ export const trustAbi = parseAbi([
   "event RootTrusted(bytes32 x, bytes32 y)",
   "event EkVerified(bytes32 indexed ekHash, bytes modulus)",
   "event Challenged(uint256 indexed id, bytes32 indexed ekHash, bytes32 nameHash, bytes32 commit, address challenger, bytes credential)",
-  "event Bound(uint256 indexed id, bytes32 indexed ekHash, bytes32 nameHash, bytes secret)",
+  "event Bound(uint256 indexed id, bytes32 indexed ekHash, bytes32 nameHash, bytes secret, bytes publicArea)",
   "event SeedRevealed(uint256 indexed id, bytes seed)",
   "event Pledged(bytes32 indexed ekHash, address indexed bond)",
   "event BatchSettled(bytes32 indexed ekHash, address indexed bond, uint256 nonce, bytes32 root, uint256 total)",

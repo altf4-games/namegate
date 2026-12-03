@@ -13,3 +13,8 @@ export const NUVOTON_ROOT_CA_2110 = {
 } as const;
 
 export const MIRROR_NODE_TESTNET = "https://testnet.mirrornode.hedera.com/api/v1";
+
+/** TpmTrust on Hedera testnet (deployed 2026-12-03; override with TPM_TRUST_ADDRESS). */
+export const TPM_TRUST_TESTNET = "0xbb7f499240d63bbf30935281985b5d51275bb8f6" as const;
+
+export const trustAddress = (): `0x${string}` => (process.env.TPM_TRUST_ADDRESS ?? TPM_TRUST_TESTNET) as `0x${string}`;
