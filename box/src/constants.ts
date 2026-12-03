@@ -19,7 +19,11 @@ export const NUVOTON_ROOT_CA_2110 = {
 export const MIRROR_NODE_ORIGIN = "https://testnet.mirrornode.hedera.com";
 export const MIRROR_NODE_TESTNET = `${MIRROR_NODE_ORIGIN}/api/v1`;
 
-/** TpmTrust on Hedera testnet (deployed 2026-12-03; override with TPM_TRUST_ADDRESS). */
-export const TPM_TRUST_TESTNET = "0x71e3482f5c5e9dab95168cbbcf7fbfeb69e14fcf" as const;
+/** TpmTrust on Hedera testnet the servicer is wired to (deployed 2026-12-04; override with TPM_TRUST_ADDRESS). The chip is pledged to the servicer below. */
+export const TPM_TRUST_TESTNET = "0xd3b3039ac184a219eac574694765c578944a44b1" as const;
+
+/** BondServicer and its FeeVault on Hedera testnet, from the verified coupon-chain run (override with BOND_SERVICER_ADDRESS). */
+export const BOND_SERVICER_TESTNET = "0x693071b7387d0374d51426f2d7999577cefa60bc" as const;
+export const FEE_VAULT_TESTNET = "0x692ef1551957672377b2fc5d3b5220703e4c0992" as const;
 
 export const trustAddress = (): `0x${string}` => (process.env.TPM_TRUST_ADDRESS ?? TPM_TRUST_TESTNET) as `0x${string}`;
