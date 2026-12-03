@@ -69,7 +69,10 @@
     "box:settle-batch": "node --import tsx box/scripts/07-settle-batch.ts",
     "box:demo-software-cert": "node --import tsx box/scripts/08-demo-software-cert.ts",
     "box:demo-software-key": "node --import tsx box/scripts/09-demo-software-key.ts",
-    "box:audit": "node --import tsx box/scripts/10-audit-challenge.ts"
+    "box:audit": "node --import tsx box/scripts/10-audit-challenge.ts",
+    "box:deploy-servicer": "node --import tsx box/scripts/11-deploy-servicer.ts",
+    "box:servicer-revenue": "node --import tsx box/scripts/12-servicer-revenue.ts",
+    "box:run-chain": "node --import tsx box/scripts/13-run-coupon-chain.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.87.0",
