@@ -7,7 +7,7 @@
   "scripts": {
     "postinstall": "node scripts/fix-ccip-imports.cjs",
     "test": "npm run test:unit && npm run test:contracts",
-    "test:unit": "node --import tsx --test shared/test/normalizePrivateKey.test.ts shared/test/cli.test.ts shared/test/tx.test.ts ens/test/constants.test.ts ens/test/label.test.ts ens/test/compliance.test.ts ens/test/dnsEncode.test.ts ens/test/abi.test.ts ens/test/registryAnyId.test.ts ens/test/beaconNode.test.ts ens/test/beaconRecord.test.ts ens/test/writeValidation.test.ts hedera/test/constants.test.ts hedera/test/client.test.ts",
+    "test:unit": "node --import tsx --test shared/test/normalizePrivateKey.test.ts shared/test/cli.test.ts shared/test/tx.test.ts ens/test/constants.test.ts ens/test/label.test.ts ens/test/compliance.test.ts ens/test/dnsEncode.test.ts ens/test/abi.test.ts ens/test/registryAnyId.test.ts ens/test/beaconNode.test.ts ens/test/beaconRecord.test.ts ens/test/writeValidation.test.ts hedera/test/constants.test.ts hedera/test/client.test.ts box/test/credential.test.ts box/test/ek.test.ts",
     "test:contracts": "hardhat test",
     "test:box": "forge test",
     "verify": "npm run test:unit && npm run test:contracts && npm run test:box",
@@ -59,7 +59,16 @@
     "frontend:build": "npm --prefix frontend run build",
     "frontend:test": "npm --prefix frontend test",
     "frontend:test:live": "npm --prefix frontend run test:live",
-    "frontend:test:live:onboard": "node --env-file=.env -e \"require('child_process').execSync('npm run test:live:onboard', {cwd:'frontend', stdio:'inherit', env:process.env})\""
+    "frontend:test:live:onboard": "node --env-file=.env -e \"require('child_process').execSync('npm run test:live:onboard', {cwd:'frontend', stdio:'inherit', env:process.env})\"",
+    "box:deploy-trust": "node --import tsx box/scripts/01-deploy-trust.ts",
+    "box:verify-ek": "node --import tsx box/scripts/02-verify-ek.ts",
+    "box:challenge": "node --import tsx box/scripts/03-challenge.ts",
+    "box:respond": "node --import tsx box/scripts/04-respond.ts",
+    "box:reveal-seed": "node --import tsx box/scripts/05-reveal-seed.ts",
+    "box:pledge": "node --import tsx box/scripts/06-pledge.ts",
+    "box:settle-batch": "node --import tsx box/scripts/07-settle-batch.ts",
+    "box:demo-software-cert": "node --import tsx box/scripts/08-demo-software-cert.ts",
+    "box:demo-software-key": "node --import tsx box/scripts/09-demo-software-key.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.87.0",
