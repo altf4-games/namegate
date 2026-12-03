@@ -164,6 +164,16 @@ contract TpmTrustTest is Test {
         trust.challenge(ekHash, keyName, keccak256(secret), CREDENTIAL);
     }
 
+    /// The secret is public in the reveal calldata anyway; the event makes the audit possible from logs alone.
+    function test_theBoundEventCarriesTheRevealedSecret() public {
+        _verified();
+        vm.prank(CHALLENGER);
+        uint256 id = trust.challenge(ekHash, keyName, keccak256(secret), CREDENTIAL);
+        vm.expectEmit(true, true, false, true);
+        emit TpmTrust.Bound(id, ekHash, keyName, secret);
+        trust.reveal(id, secret, pub);
+    }
+
     function test_challengeNeedsAVerifiedChip() public {
         vm.expectRevert(TpmTrust.UnknownEk.selector);
         trust.challenge(ekHash, keyName, keccak256(secret), CREDENTIAL);
