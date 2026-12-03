@@ -72,7 +72,8 @@
     "box:audit": "node --import tsx box/scripts/10-audit-challenge.ts",
     "box:deploy-servicer": "node --import tsx box/scripts/11-deploy-servicer.ts",
     "box:servicer-revenue": "node --import tsx box/scripts/12-servicer-revenue.ts",
-    "box:run-chain": "node --import tsx box/scripts/13-run-coupon-chain.ts"
+    "box:run-chain": "node --import tsx box/scripts/13-run-coupon-chain.ts",
+    "box:dry-vault": "node --import tsx box/scripts/14-dry-vault-recovery.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.87.0",
