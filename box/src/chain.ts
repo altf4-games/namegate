@@ -3,6 +3,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { hederaTestnet, publicClient } from "../../hedera/src/client.js";
 import { normalizePrivateKey } from "../../shared/src/normalizePrivateKey.js";
 import { MIRROR_NODE_TESTNET } from "./constants.js";
+import { withGasPriceRetry } from "./gasRetry.js";
 import { trustAbi } from "./trust.js";
 
 export { publicClient };
@@ -29,7 +30,7 @@ export interface Outcome {
  * being refused by gas estimation) and reports what the chain recorded. Never throws on a revert.
  */
 export async function report(label: string, send: () => Promise<`0x${string}`>, abi: Abi = trustAbi): Promise<Outcome> {
-  const hash = await send();
+  const hash = await withGasPriceRetry(send);
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   const outcome: Outcome = { label, hash, status: receipt.status, gasUsed: receipt.gasUsed };
   if (receipt.status !== "success") outcome.revert = await revertReason(hash, abi);
