@@ -1,5 +1,4 @@
 import { parseAbi } from "viem";
-import { BOND_SERVICER_TESTNET } from "./constants.js";
 
 export const servicerAbi = parseAbi([
   "function trust() view returns (address)",
@@ -71,5 +70,9 @@ export const vaultAbi = parseAbi([
   "error AlreadyBound()",
 ]);
 
-/** The servicer's address on Hedera testnet (override with BOND_SERVICER_ADDRESS). */
-export const servicerAddress = (): `0x${string}` => (process.env.BOND_SERVICER_ADDRESS ?? BOND_SERVICER_TESTNET) as `0x${string}`;
+/** The servicer's address on Hedera testnet: set BOND_SERVICER_ADDRESS to the one printed by box:deploy-servicer. */
+export const servicerAddress = (): `0x${string}` => {
+  const a = process.env.BOND_SERVICER_ADDRESS;
+  if (!a) throw new Error("Set BOND_SERVICER_ADDRESS to the servicer printed by box:deploy-servicer.");
+  return a as `0x${string}`;
+};

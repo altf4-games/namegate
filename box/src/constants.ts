@@ -22,7 +22,11 @@ export const MIRROR_NODE_TESTNET = `${MIRROR_NODE_ORIGIN}/api/v1`;
 /** TpmTrust on Hedera testnet the servicer is wired to (deployed 2026-12-04; override with TPM_TRUST_ADDRESS). The chip is pledged to the servicer below. */
 export const TPM_TRUST_TESTNET = "0xd3b3039ac184a219eac574694765c578944a44b1" as const;
 
-/** BondServicer and its FeeVault on Hedera testnet, from the verified coupon-chain run (override with BOND_SERVICER_ADDRESS). */
+/**
+ * Records of the instances from the first verified coupon-chain run (2026-12-04). That servicer was deployed before
+ * tick sequence numbers and stall recovery: its `payCoupon()` takes no argument, so the current ABI in servicer.ts
+ * does not match it. Scripts therefore require BOND_SERVICER_ADDRESS; deploy a current instance with box:deploy-servicer.
+ */
 export const BOND_SERVICER_TESTNET = "0x693071b7387d0374d51426f2d7999577cefa60bc" as const;
 export const FEE_VAULT_TESTNET = "0x692ef1551957672377b2fc5d3b5220703e4c0992" as const;
 
