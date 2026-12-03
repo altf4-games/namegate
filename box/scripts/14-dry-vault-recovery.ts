@@ -38,16 +38,22 @@ async function main() {
   const vaultStart = await publicClient.getBalance({ address: vault });
   console.log(`servicer ${address}\nvault ${vault} holds ${vaultStart} wei\nbooks before:`, await books(address));
 
-  const started = await report("start(45 s)", () =>
-    wallet.writeContract({ address, abi: servicerAbi, functionName: "start", args: [45n], account, chain: undefined, gas: 2_500_000n }),
-  );
-  if (started.status !== "success") throw new Error("start reverted");
+  // Resumable: a run that stopped after the start leaves the chain stalled, which is the state this script needs.
+  if (!(await read<boolean>("running"))) {
+    const started = await report("start(45 s)", () =>
+      wallet.writeContract({ address, abi: servicerAbi, functionName: "start", args: [45n], account, chain: undefined, gas: 2_500_000n }),
+    );
+    if (started.status !== "success") throw new Error("start reverted");
+  } else {
+    console.log("chain already started; continuing from its current state");
+  }
   const due = Number(await read<bigint>("nextCouponAt"));
   console.log(`first tick due at ${due}`);
 
   await waitUntil("the chain to count as stalled", () => read<boolean>("stalled"), 600);
+  // The global feed is busy: without the CONTRACTCALL filter a page of 50 can end before the due second.
   console.log("\nstalled() is true. What the mirror node recorded at the due second:");
-  const body = (await (await fetch(`${MIRROR_NODE_TESTNET}/transactions?timestamp=gte:${due}.000000000&timestamp=lte:${due + 10}.000000000&limit=25`)).json()) as {
+  const body = (await (await fetch(`${MIRROR_NODE_TESTNET}/transactions?timestamp=gte:${due}.000000000&timestamp=lte:${due + 10}.000000000&transactiontype=contractcall&limit=25`)).json()) as {
     transactions: { consensus_timestamp: string; name: string; result: string; scheduled: boolean; charged_tx_fee: number }[];
   };
   const failed = body.transactions.filter((t) => t.scheduled);
