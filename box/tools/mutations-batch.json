@@ -1,0 +1,47 @@
+[
+ {
+  "name": "commit even when the nonce did not move",
+  "old": "if (after > nonce) {",
+  "new": "if (after >= nonce) {"
+ },
+ {
+  "name": "signature length not checked",
+  "old": "if (sig.length !== 256) throw new Error(`expected a 256-byte signature, got ${sig.length}`);",
+  "new": ""
+ },
+ {
+  "name": "submits a zero total",
+  "old": "d.chain.submit(batch.root, batch.total, signature)",
+  "new": "d.chain.submit(batch.root, 0n, signature)"
+ },
+ {
+  "name": "message built for the wrong nonce",
+  "old": "d.chain.batchMessage(nonce, batch.root, batch.total)",
+  "new": "d.chain.batchMessage(nonce + 1n, batch.root, batch.total)"
+ },
+ {
+  "name": "message built for the wrong total",
+  "old": "d.chain.batchMessage(nonce, batch.root, batch.total)",
+  "new": "d.chain.batchMessage(nonce, batch.root, 0n)"
+ },
+ {
+  "name": "committed with the wrong nonce",
+  "old": "nonce: Number(nonce), settleTx: txHash",
+  "new": "nonce: Number(after), settleTx: txHash"
+ },
+ {
+  "name": "committed without the tx",
+  "old": "settleTx: txHash }",
+  "new": "settleTx: \"\" }"
+ },
+ {
+  "name": "nothing committed",
+  "old": "    d.ledger.commitBatch({ ...batch, nonce: Number(nonce), settleTx: txHash });\n",
+  "new": ""
+ },
+ {
+  "name": "idle batch still signed",
+  "old": "if (!batch) return { status: \"idle\" };",
+  "new": "if (!batch) return { status: \"failed\", stage: \"sign\", error: \"x\" };"
+ }
+]
