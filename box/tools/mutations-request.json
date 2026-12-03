@@ -1,0 +1,22 @@
+[
+ {
+  "name": "prompt cap off by one",
+  "old": "prompt.length > MAX_PROMPT_CHARS",
+  "new": "prompt.length >= MAX_PROMPT_CHARS"
+ },
+ {
+  "name": "token cap not enforced",
+  "old": "|| maxTokens < 1 || maxTokens > MAX_TOKENS)",
+  "new": "|| maxTokens < 1)"
+ },
+ {
+  "name": "fractional tokens accepted",
+  "old": "!Number.isInteger(maxTokens) || ",
+  "new": ""
+ },
+ {
+  "name": "blank prompt accepted",
+  "old": "prompt.trim() === \"\"",
+  "new": "prompt === \"\""
+ }
+]

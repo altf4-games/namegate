@@ -1,0 +1,62 @@
+[
+ {
+  "name": "duplicate payment accepted",
+  "old": "if (this.txIds.has(receipt.txId)) throw new Error(`a receipt for payment ${receipt.txId} already exists`);",
+  "new": ""
+ },
+ {
+  "name": "batch total ignores the amounts",
+  "old": "total: pending.reduce((n, p) => n + BigInt(p.receipt.amountTinybar), 0n)",
+  "new": "total: BigInt(pending.length)"
+ },
+ {
+  "name": "batch root over a different set",
+  "old": "root: merkleRoot(ids) };",
+  "new": "root: merkleRoot(ids.slice(1).length ? ids.slice(1) : ids) };"
+ },
+ {
+  "name": "batched receipts stay pending",
+  "old": "for (const id of b.ids) this.batched.add(id);\n  }\n}",
+  "new": "}\n}"
+ },
+ {
+  "name": "batches not remembered after a restart",
+  "old": "for (const b of readLines<{ ids: Hex[] }>(batchesPath)) for (const id of b.ids) this.batched.add(id);",
+  "new": ""
+ },
+ {
+  "name": "receipt txIds not remembered after a restart",
+  "old": "for (const r of this.receipts) this.txIds.add(r.receipt.txId);",
+  "new": ""
+ },
+ {
+  "name": "torn line breaks reading",
+  "old": "    } catch {\n      // a torn last line from a crash mid-write: everything before it is intact\n    }",
+  "new": "    } catch (e) {\n      throw e;\n    }"
+ },
+ {
+  "name": "new entry glued onto a torn line",
+  "old": "(needsBreak ? \"\\n\" : \"\")",
+  "new": "\"\""
+ },
+ {
+  "name": "merkle pairs not sorted",
+  "old": "const pair = (a: Hex, b: Hex): Hex => (BigInt(a) <= BigInt(b) ?",
+  "new": "const pair = (a: Hex, b: Hex): Hex => (true ?"
+ },
+ {
+  "name": "odd node dropped",
+  "old": "i + 1 < level.length ? pair(level[i]!, level[i + 1]!) : level[i]!);",
+  "new": "i + 1 < level.length ? pair(level[i]!, level[i + 1]!) : pair(level[i]!, level[i]!));"
+ },
+ {
+  "name": "proof ignores a level",
+  "old": "if (sibling < level.length) proof.push(level[sibling]!);",
+  "new": "if (sibling < level.length && level.length > 2) proof.push(level[sibling]!);"
+ },
+ {
+  "name": "canonical encoding unsorted",
+  "old": ".sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))",
+  "new": ""
+ }
+]
