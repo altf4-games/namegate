@@ -13,11 +13,11 @@ import { servicerAbi, servicerAddress } from "../src/servicer.js";
 import { trustAbi } from "../src/trust.js";
 
 export async function books(address: `0x${string}`) {
-  const r = (functionName: "reserve" | "operatorOwed" | "gasFund" | "arrears" | "sweep" | "unaccounted" | "pendingFees" | "totalCredited" | "couponsDone" | "running") => publicClient.readContract({ address, abi: servicerAbi, functionName });
-  const [reserve, operatorOwed, gasFund, arrears, sweep, unaccounted, pendingFees, totalCredited, couponsDone, running] = await Promise.all([
-    r("reserve"), r("operatorOwed"), r("gasFund"), r("arrears"), r("sweep"), r("unaccounted"), r("pendingFees"), r("totalCredited"), r("couponsDone"), r("running"),
+  const r = (functionName: "reserve" | "operatorOwed" | "arrears" | "sweep" | "unaccounted" | "totalCredited" | "couponsDone" | "running") => publicClient.readContract({ address, abi: servicerAbi, functionName });
+  const [reserve, operatorOwed, arrears, sweep, unaccounted, totalCredited, couponsDone, running] = await Promise.all([
+    r("reserve"), r("operatorOwed"), r("arrears"), r("sweep"), r("unaccounted"), r("totalCredited"), r("couponsDone"), r("running"),
   ]);
-  return { reserve, operatorOwed, gasFund, arrears, sweep, unaccounted, pendingFees, totalCredited, couponsDone, running };
+  return { reserve, operatorOwed, arrears, sweep, unaccounted, totalCredited, couponsDone, running };
 }
 
 async function main() {

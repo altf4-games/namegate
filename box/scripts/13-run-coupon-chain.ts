@@ -30,7 +30,11 @@ async function main() {
   const total = Number(await publicClient.readContract({ address, abi: servicerAbi, functionName: "couponCount" }));
   const period = Number(await publicClient.readContract({ address, abi: servicerAbi, functionName: "period" }));
   const distributor = (await publicClient.readContract({ address, abi: servicerAbi, functionName: "distributor" })) as `0x${string}`;
+  const vault = (await publicClient.readContract({ address, abi: servicerAbi, functionName: "vault" })) as `0x${string}`;
   const distBefore = await publicClient.getBalance({ address: distributor });
+  const vaultBefore = await publicClient.getBalance({ address: vault });
+  const servicerBefore = await publicClient.getBalance({ address });
+  console.log(`vault ${vault} holds ${vaultBefore} wei; servicer holds ${servicerBefore} wei`);
   console.log("books before:", await books(address));
 
   const started = await report(`start(${delay} s)`, () =>
@@ -43,7 +47,7 @@ async function main() {
     const events = await waitForTicks(address, n, Number(delay) + period * n + 120);
     const e = events[n - 1]!;
     console.log(`\ntick ${n}/${total} at consensus ${e.timestamp}: CouponPaid(index ${e.args.index}, due ${e.args.due}, paid ${e.args.paid}, shortfall ${e.args.shortfall})`);
-    console.log("books:", await books(address));
+    console.log("books:", await books(address), `\n  servicer balance ${await publicClient.getBalance({ address })} wei, vault balance ${await publicClient.getBalance({ address: vault })} wei`);
     seen = n;
     const rescue = process.env.RESCUE_TINYBAR;
     if (rescue && BigInt(e.args.shortfall as bigint) > 0n && n < total) {
@@ -53,17 +57,24 @@ async function main() {
     }
   }
 
-  // What the Schedule Service executed against the servicer, with the fee it charged the contract. The mirror's
-  // contract-results endpoint does not list scheduled executions, so read them as transactions.
+  // Each tick as the mirror node recorded it: who paid the scheduling fee, and what the servicer's own balance did.
+  // (The contract-results endpoint does not list scheduled executions, and account filters did not surface them,
+  // so each tick is looked up by its consensus timestamp.)
   const contract = (await (await fetch(`${MIRROR_NODE_TESTNET}/contracts/${address}`)).json()) as { contract_id: string };
-  const txs = (await (await fetch(`${MIRROR_NODE_TESTNET}/transactions?account.id=${contract.contract_id}&order=asc&limit=100`)).json()) as {
-    transactions: { consensus_timestamp: string; name: string; result: string; scheduled: boolean; transaction_id: string; charged_tx_fee: number; transfers: { account: string; amount: number }[] }[];
-  };
-  console.log(`\nscheduled executions against ${contract.contract_id} (mirror node):`);
-  for (const t of txs.transactions.filter((x) => x.scheduled)) {
-    const own = t.transfers.filter((x) => x.account === contract.contract_id).reduce((n, x) => n + x.amount, 0);
-    console.log(`  ${t.consensus_timestamp}  ${t.name}  ${t.result}  fee charged ${t.charged_tx_fee}  servicer net transfer ${own} tinybar  ${t.transaction_id}`);
+  const vaultId = ((await (await fetch(`${MIRROR_NODE_TESTNET}/contracts/${vault}`)).json()) as { contract_id: string }).contract_id;
+  console.log(`\nscheduled ticks (mirror node), servicer ${contract.contract_id}, vault ${vaultId}:`);
+  const ticks = await readEventsOf(servicerAbi as never, address, "CouponPaid");
+  for (const e of ticks) {
+    const body = (await (await fetch(`${MIRROR_NODE_TESTNET}/transactions?timestamp=${e.timestamp}`)).json()) as {
+      transactions: { name: string; result: string; scheduled: boolean; charged_tx_fee: number; transfers: { account: string; amount: number }[] }[];
+    };
+    for (const t of body.transactions) {
+      const payer = t.transfers.find((x) => x.amount < 0 && x.account !== contract.contract_id && x.amount === -t.charged_tx_fee)?.account;
+      const own = t.transfers.filter((x) => x.account === contract.contract_id).reduce((n, x) => n + x.amount, 0);
+      console.log(`  ${e.timestamp}  ${t.name}  ${t.result}  scheduled ${t.scheduled}  fee ${t.charged_tx_fee} paid by ${payer ?? "?"}  servicer net transfer ${own} tinybar`);
+    }
   }
+  console.log(`vault balance change: ${(await publicClient.getBalance({ address: vault })) - vaultBefore} wei (fees paid by the vault)`);
 
   const distAfter = await publicClient.getBalance({ address: distributor });
   const paid = await publicClient.readContract({ address, abi: servicerAbi, functionName: "totalToDistributor" });

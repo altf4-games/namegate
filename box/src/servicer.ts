@@ -4,6 +4,7 @@ export const servicerAbi = parseAbi([
   "function trust() view returns (address)",
   "function ekHash() view returns (bytes32)",
   "function distributor() view returns (address)",
+  "function vault() view returns (address)",
   "function issuer() view returns (address)",
   "function operator() view returns (address)",
   "function period() view returns (uint256)",
@@ -11,7 +12,6 @@ export const servicerAbi = parseAbi([
   "function couponDue() view returns (uint256)",
   "function reserve() view returns (uint256)",
   "function operatorOwed() view returns (uint256)",
-  "function gasFund() view returns (uint256)",
   "function arrears() view returns (uint256)",
   "function sweep() view returns (bool)",
   "function running() view returns (bool)",
@@ -22,10 +22,8 @@ export const servicerAbi = parseAbi([
   "function totalToDistributor() view returns (uint256)",
   "function totalToOperator() view returns (uint256)",
   "function unaccounted() view returns (uint256)",
-  "function pendingFees() view returns (uint256)",
   "function target() view returns (uint256)",
   "function topUpReserve() payable",
-  "function fundExecution() payable",
   "function settleBatch(bytes32 root, uint256 total, bytes signature) returns (uint256 credited)",
   "function start(uint256 firstDelay)",
   "function kick()",
@@ -38,8 +36,8 @@ export const servicerAbi = parseAbi([
   "event CouponPaid(uint256 indexed index, uint256 due, uint256 paid, uint256 shortfall)",
   "event Scheduled(uint256 expiry)",
   "event ScheduleFailed(int64 rc, bool callOk)",
+  "event SigningFailed(int64 rc, bool callOk)",
   "event Matured()",
-  "event FeesObserved(uint256 amount)",
   "event OperatorPaid(address indexed to, uint256 amount)",
   "error BadConfig()",
   "error NotIssuer()",
@@ -50,7 +48,22 @@ export const servicerAbi = parseAbi([
   "error AlreadyMatured()",
   "error CouponsRemain()",
   "error ScheduleRefused(int64 rc)",
+  "error SigningRefused(int64 rc)",
   "error TransferFailed()",
+]);
+
+/** The vault that pays the servicer's scheduling fees and signs its schedules. */
+export const vaultAbi = parseAbi([
+  "function owner() view returns (address)",
+  "function servicer() view returns (address)",
+  "function bind(address servicer)",
+  "function authorize(address schedule) returns (int64 rc)",
+  "function withdraw(address to, uint256 amount)",
+  "event Authorized(address indexed schedule, int64 rc, bool callOk)",
+  "event Bound(address indexed servicer)",
+  "error NotOwner()",
+  "error NotServicer()",
+  "error AlreadyBound()",
 ]);
 
 /** The servicer's address on Hedera testnet; set by the deploy script's output (override with BOND_SERVICER_ADDRESS). */
