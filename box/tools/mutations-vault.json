@@ -1,0 +1,12 @@
+[
+ {"name":"anyone can have a signature made","old":"if (msg.sender != servicer) revert NotServicer();","new":""},
+ {"name":"owner can have a signature made","old":"if (msg.sender != servicer) revert NotServicer();","new":"if (msg.sender != servicer && msg.sender != owner) revert NotServicer();"},
+ {"name":"signs a different schedule","old":"abi.encodeWithSignature(\"authorizeSchedule(address)\", schedule)","new":"abi.encodeWithSignature(\"authorizeSchedule(address)\", address(this))"},
+ {"name":"service result not returned","old":"if (ok && ret.length >= 32) rc = abi.decode(ret, (int64));","new":"rc = 22;"},
+ {"name":"service result not reported in the event","old":"emit Authorized(schedule, rc, ok);","new":"emit Authorized(schedule, 22, true);"},
+ {"name":"anyone binds the servicer","old":"if (msg.sender != owner) revert NotOwner();\n        if (servicer != address(0)) revert AlreadyBound();","new":"if (servicer != address(0)) revert AlreadyBound();"},
+ {"name":"servicer can be rebound","old":"if (servicer != address(0)) revert AlreadyBound();","new":""},
+ {"name":"zero servicer accepted","old":"if (servicer_ == address(0)) revert BadConfig();","new":""},
+ {"name":"anyone withdraws","old":"function withdraw(address payable to, uint256 amount) external {\n        if (msg.sender != owner) revert NotOwner();","new":"function withdraw(address payable to, uint256 amount) external {"},
+ {"name":"failed withdrawal ignored","old":"if (!ok) revert TransferFailed();","new":""}
+]

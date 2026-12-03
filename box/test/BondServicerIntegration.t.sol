@@ -4,6 +4,7 @@ pragma solidity ^0.8.26;
 import {Test} from "forge-std/Test.sol";
 import {TpmTrust} from "../contracts/TpmTrust.sol";
 import {BondServicer} from "../contracts/BondServicer.sol";
+import {FeeVault} from "../contracts/FeeVault.sol";
 import {MockHss} from "./doubles/Doubles.sol";
 import {CouponDistributor} from "../../contracts/hedera/CouponDistributor.sol";
 import {FakeBondCoupons, FakeControlList} from "../../contracts/test/CouponDistributorDoubles.sol";
@@ -27,6 +28,7 @@ contract BondServicerIntegrationTest is Test {
     BondServicer s;
     CouponDistributor distributor;
     FakeBondCoupons fakeBond;
+    FeeVault vault;
     bytes32 ekHash;
     bytes32[2] roots;
     uint256[2] totals;
@@ -61,12 +63,14 @@ contract BondServicerIntegrationTest is Test {
         distributor = new CouponDistributor(address(fakeBond), address(list), 1);
         fakeBond.setAmount(0, HOLDER, DUE, 1, true);
 
+        vault = new FeeVault();
         deployCodeTo(
             "BondServicer.sol:BondServicer",
-            abi.encode(TRUST, ekHash, address(distributor), ISSUER, OPERATOR, DUE, 1 days, uint256(3)),
+            abi.encode(TRUST, ekHash, address(distributor), address(vault), ISSUER, OPERATOR, DUE, 1 days, uint256(3)),
             BOND
         );
         s = BondServicer(payable(BOND));
+        vault.bind(BOND);
 
         // The chip is bound and pledged to the servicer exactly as on chain: certificate, credential, key.
         trust.verifyEk(_hex("ek.hex"), ROOT_X, ROOT_Y);
@@ -125,7 +129,7 @@ contract BondServicerIntegrationTest is Test {
     }
 
     function test_aServicerTheChipIsNotPledgedToCannotUseItsBatches() public {
-        BondServicer other = new BondServicer(TRUST, ekHash, address(distributor), ISSUER, OPERATOR, DUE, 1 days, 3);
+        BondServicer other = new BondServicer(TRUST, ekHash, address(distributor), address(vault), ISSUER, OPERATOR, DUE, 1 days, 3);
         vm.deal(address(other), totals[0]);
         vm.expectRevert(TpmTrust.NotPledgedBond.selector);
         other.settleBatch(roots[0], totals[0], batch0Sig);
@@ -134,7 +138,7 @@ contract BondServicerIntegrationTest is Test {
     function test_theCouponReachesARealHolderThroughTheRealDistributor() public {
         _cash(totals[0]);
         s.settleBatch(roots[0], totals[0], batch0Sig);
-        vm.prank(BOND);
+        vm.prank(address(vault));
         s.payCoupon();
         assertEq(address(distributor).balance, DUE);
 

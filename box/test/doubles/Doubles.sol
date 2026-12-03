@@ -3,8 +3,8 @@ pragma solidity ^0.8.26;
 
 // Test doubles for BondServicer. Used ONLY by box/test; never deployed anywhere.
 //
-// What they can and cannot prove: they isolate the servicer's own accounting (waterfall, arrears, fee
-// reconciliation, scheduling failure handling) so it can be fuzzed cheaply. They do NOT prove that the real
+// What they can and cannot prove: they isolate the servicer's own accounting (waterfall, arrears, scheduling
+// failure handling) so it can be fuzzed cheaply. They do NOT prove that the real
 // Schedule Service at 0x16b behaves like MockHss, or that TpmTrust accepts a real signature: the real
 // TpmTrust is exercised in BondServicerIntegration.t.sol on real chip data, and the real Schedule Service by
 // the live chain run on Hedera testnet.
@@ -34,10 +34,12 @@ contract MockTrust {
     }
 }
 
-/// Stands in for the Hedera Schedule Service at 0x16b (HIP-1215 scheduleCall). Etched at that address.
+/// Stands in for the Hedera Schedule Service at 0x16b (HIP-1215 scheduleCallWithPayer and HIP-755 authorizeSchedule).
+/// Etched at that address. Records every schedule and who signed it.
 contract MockHss {
     struct Call {
         address to;
+        address payer;
         uint256 expiry;
         uint256 gasLimit;
         uint64 value;
@@ -45,33 +47,60 @@ contract MockHss {
     }
 
     Call[] public calls;
+    address[] public signedSchedules;
+    address[] public signers;
     int64 public rcOverride; // 0 = answer 22 (SUCCESS)
+    int64 public signRcOverride; // 0 = answer 22
     bool public reverts;
+    bool public signReverts;
 
     function setRc(int64 rc) external {
         rcOverride = rc;
+    }
+
+    function setSignRc(int64 rc) external {
+        signRcOverride = rc;
     }
 
     function setReverts(bool r) external {
         reverts = r;
     }
 
+    function setSignReverts(bool r) external {
+        signReverts = r;
+    }
+
     function callCount() external view returns (uint256) {
         return calls.length;
+    }
+
+    function signedCount() external view returns (uint256) {
+        return signedSchedules.length;
     }
 
     function last() external view returns (Call memory) {
         return calls[calls.length - 1];
     }
 
-    function scheduleCall(address to, uint256 expiry, uint256 gasLimit, uint64 value, bytes calldata data)
+    function scheduleAddress(uint256 index) public pure returns (address) {
+        return address(uint160(0x5c4ed000 + index));
+    }
+
+    function scheduleCallWithPayer(address to, address payer, uint256 expiry, uint256 gasLimit, uint64 value, bytes calldata data)
         external
         returns (int64 rc, address schedule)
     {
         if (reverts) revert("hss down");
-        calls.push(Call(to, expiry, gasLimit, value, data));
+        calls.push(Call(to, payer, expiry, gasLimit, value, data));
         rc = rcOverride == 0 ? int64(22) : rcOverride;
-        schedule = address(uint160(0x5c4ed000 + calls.length));
+        schedule = scheduleAddress(calls.length);
+    }
+
+    function authorizeSchedule(address schedule) external returns (int64 rc) {
+        if (signReverts) revert("signing down");
+        signedSchedules.push(schedule);
+        signers.push(msg.sender);
+        rc = signRcOverride == 0 ? int64(22) : signRcOverride;
     }
 }
 

@@ -3,13 +3,16 @@ pragma solidity ^0.8.26;
 
 import {Test} from "forge-std/Test.sol";
 import {BondServicer} from "../contracts/BondServicer.sol";
+import {FeeVault} from "../contracts/FeeVault.sol";
 import {MockTrust, MockHss} from "./doubles/Doubles.sol";
 import {CouponDistributor} from "../../contracts/hedera/CouponDistributor.sol";
 import {FakeBondCoupons, FakeControlList} from "../../contracts/test/CouponDistributorDoubles.sol";
 
-/// Drives the servicer with random sequences of cash, batches, ticks, fee burns, withdrawals and restarts.
+/// Drives the servicer with random sequences of cash, batches, ticks, withdrawals, restarts and a failing
+/// Schedule Service (refusing, reverting, or refusing the vault's signature).
 contract ServicerHandler is Test {
     BondServicer public s;
+    address public vault;
     address public issuer;
     address public operator;
     address public payer = address(0xBEEF);
@@ -18,10 +21,12 @@ contract ServicerHandler is Test {
     uint256 public ticks;
     uint256 public settles;
     bool public reserveFirstViolated;
-    uint256 public totalFeesBurned;
+    /// Every unit the handler sent in (cash and top-ups), to compare with what the contract holds.
+    uint256 public cashIn;
 
-    constructor(BondServicer s_, address issuer_, address operator_) {
+    constructor(BondServicer s_, address vault_, address issuer_, address operator_) {
         s = s_;
+        vault = vault_;
         issuer = issuer_;
         operator = operator_;
         vm.deal(payer, type(uint96).max);
@@ -32,6 +37,7 @@ contract ServicerHandler is Test {
         vm.prank(payer);
         (bool ok,) = address(s).call{value: amount}("");
         require(ok);
+        cashIn += amount;
     }
 
     function settle(uint256 total, uint256 root) external {
@@ -49,27 +55,26 @@ contract ServicerHandler is Test {
         amount = bound(amount, 0, 1e9);
         vm.prank(payer);
         s.topUpReserve{value: amount}();
-    }
-
-    function fundGas(uint256 amount) external {
-        amount = bound(amount, 0, 1e8);
-        vm.prank(payer);
-        s.fundExecution{value: amount}();
+        cashIn += amount;
     }
 
     function tick() external {
         ticks++;
-        vm.prank(address(s));
+        vm.prank(vault);
         try s.payCoupon() {} catch {
             tickReverts++;
         }
     }
 
-    function burnFee(uint256 amount) external {
-        uint256 bal = address(s).balance;
-        amount = bound(amount, 0, bal < 2e8 ? bal : 2e8);
-        vm.deal(address(s), bal - amount);
-        totalFeesBurned += amount;
+    /// 0 = the Schedule Service works; 1 = it refuses to schedule; 2 = it reverts; 3 = it refuses the vault's signature;
+    /// 4 = signing reverts.
+    function serviceMode(uint8 mode) external {
+        mode = uint8(bound(mode, 0, 4));
+        MockHss hss = MockHss(address(0x16b));
+        hss.setRc(mode == 1 ? int64(-1) : int64(0));
+        hss.setReverts(mode == 2);
+        hss.setSignRc(mode == 3 ? int64(-2) : int64(0));
+        hss.setSignReverts(mode == 4);
     }
 
     function withdraw() external {
@@ -109,20 +114,25 @@ contract BondServicerInvariantTest is Test {
         distributor = new CouponDistributor(address(new FakeBondCoupons()), address(new FakeControlList()), 1);
         address issuer = address(0x155);
         address operator = address(0x0e8);
-        s = new BondServicer(address(trust), keccak256("chip"), address(distributor), issuer, operator, 100, 1 days, 5);
-        h = new ServicerHandler(s, issuer, operator);
+        FeeVault vault = new FeeVault();
+        s = new BondServicer(address(trust), keccak256("chip"), address(distributor), address(vault), issuer, operator, 100, 1 days, 5);
+        vault.bind(address(s));
+        h = new ServicerHandler(s, address(vault), issuer, operator);
         targetContract(address(h));
     }
 
-    /// Fees leave the balance without a call into the contract, so the books are reconciled lazily: after the
-    /// next call they never promise more than the contract holds, and until then the gap is exactly pendingFees().
-    function invariant_afterAReconcileTheBooksNeverExceedTheBalance() public {
-        uint256 gap = s.pendingFees();
-        assertEq(s.liabilities() > address(s).balance ? s.liabilities() - address(s).balance : 0, gap);
-        vm.prank(address(0xBEEF));
-        s.fundExecution{value: 0}();
-        assertGe(address(s).balance, s.reserve() + s.operatorOwed() + s.gasFund());
-        assertEq(s.pendingFees(), 0);
+    /// No fee, hold or refund ever touches the servicer, so its balance is exactly what came in minus what went out.
+    function invariant_theBalanceIsExactlyMoneyInMinusMoneyOut() public view {
+        assertEq(address(s).balance, h.cashIn() - s.totalToDistributor() - s.totalToOperator());
+    }
+
+    /// Cash nobody attested is exactly what came in minus top-ups and credited revenue.
+    function invariant_unattestedCashIsExactlyWhatNoBatchCredited() public view {
+        assertEq(s.unaccounted(), h.cashIn() - s.totalToppedUp() - s.totalCredited());
+    }
+
+    function invariant_theBooksNeverExceedTheBalance() public view {
+        assertGe(address(s).balance, s.reserve() + s.operatorOwed());
     }
 
     /// Money out can never exceed revenue credited plus top-ups.
@@ -130,7 +140,7 @@ contract BondServicerInvariantTest is Test {
         assertLe(s.totalToDistributor() + s.totalToOperator(), s.totalCredited() + s.totalToppedUp());
     }
 
-    /// Nothing is created: what is held and what was paid out never exceeds what came in (fees only reduce it).
+    /// Nothing is created: what is held and what was paid out never exceeds what came in .
     function invariant_nothingIsCreated() public view {
         assertLe(s.reserve() + s.operatorOwed() + s.totalToDistributor() + s.totalToOperator(), s.totalCredited() + s.totalToppedUp());
     }

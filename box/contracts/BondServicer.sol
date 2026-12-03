@@ -2,6 +2,7 @@
 pragma solidity ^0.8.26;
 
 import {ITpmTrust} from "./ITpmTrust.sol";
+import {IFeeVault} from "./IFeeVault.sol";
 
 /// @title BondServicer
 /// @notice The servicer of a machine's debt. It is the address a TPM chip is pledged to in `TpmTrust`, it takes in
@@ -20,20 +21,23 @@ import {ITpmTrust} from "./ITpmTrust.sol";
 ///     waterfall to a 100% senior cash sweep until a coupon is paid in full again.
 ///  4. The scheduled tick never reverts on a short reserve: a reverted scheduled call ends the chain and the
 ///     contract still pays, so shortfalls are handled by branching, not by failing.
-///  5. HIP-1215 scheduling fees are paid from this contract's balance. They are absorbed from the execution fund
-///     first, then from the operator's share, and only last from the reserve, so the books never exceed the balance.
+///  5. HIP-1215 scheduling fees are paid by a separate `FeeVault` (the schedules name it as payer), never from this
+///     balance. So the balance is exactly the books plus cash no batch has credited: a deposit can never be netted
+///     against a fee, and a fee refund can never look like revenue.
 ///
 /// Not covered: principal repayment, revenue paid in tokens other than the native coin, and whether the revenue
 /// behind a batch is real (the chip proves which machine signed, not that the payers are independent).
 contract BondServicer {
     address internal constant HSS = address(0x16b);
-    /// Gas limit of each scheduled execution. `scheduleCall` needs about 1.47M gas of headroom, and each tick
+    /// Gas limit of each scheduled execution. Scheduling needs about 1.47M gas of headroom, and each tick
     /// schedules the next, so 2M (measured on Hedera testnet).
     uint256 internal constant SCHEDULE_GAS = 2_000_000;
     int64 internal constant SUCCESS = 22;
 
     ITpmTrust public immutable trust;
     bytes32 public immutable ekHash;
+    /// Pays the scheduling fees and signs each schedule. A scheduled call runs with the payer as `msg.sender`.
+    address public immutable vault;
     /// Where coupon money goes: NameGate's CouponDistributor, which pays each compliant holder their entitlement.
     address public immutable distributor;
     /// The human issuer (per-machine wrapper). Starts the chain and sets the coupon amount.
@@ -47,7 +51,6 @@ contract BondServicer {
 
     uint256 public reserve;
     uint256 public operatorOwed;
-    uint256 public gasFund;
     uint256 public arrears;
     bool public sweep;
 
@@ -62,13 +65,12 @@ contract BondServicer {
 
     event Received(address indexed from, uint256 amount);
     event ToppedUp(address indexed from, uint256 amount);
-    event ExecutionFunded(address indexed from, uint256 amount);
     event BatchSettled(uint256 indexed nonce, bytes32 root, uint256 attested, uint256 credited, uint256 toReserve, uint256 toOperator);
     event CouponPaid(uint256 indexed index, uint256 due, uint256 paid, uint256 shortfall);
     event Scheduled(uint256 expiry);
     event ScheduleFailed(int64 rc, bool callOk);
     event Matured();
-    event FeesObserved(uint256 amount);
+    event SigningFailed(int64 rc, bool callOk);
     event OperatorPaid(address indexed to, uint256 amount);
     event CouponDueSet(uint256 couponDue);
     event ArrearsSettled(uint256 paid, uint256 remaining);
@@ -82,23 +84,26 @@ contract BondServicer {
     error AlreadyMatured();
     error CouponsRemain();
     error ScheduleRefused(int64 rc);
+    error SigningRefused(int64 rc);
     error TransferFailed();
 
     constructor(
         address trust_,
         bytes32 ekHash_,
         address distributor_,
+        address vault_,
         address issuer_,
         address operator_,
         uint256 couponDue_,
         uint256 period_,
         uint256 couponCount_
     ) {
-        if (trust_ == address(0) || distributor_ == address(0) || issuer_ == address(0) || operator_ == address(0)) revert BadConfig();
+        if (trust_ == address(0) || distributor_ == address(0) || vault_ == address(0) || issuer_ == address(0) || operator_ == address(0)) revert BadConfig();
         if (period_ == 0 || couponCount_ == 0) revert BadConfig();
         trust = ITpmTrust(trust_);
         ekHash = ekHash_;
         distributor = distributor_;
+        vault = vault_;
         issuer = issuer_;
         operator = operator_;
         couponDue = couponDue_;
@@ -115,22 +120,14 @@ contract BondServicer {
     // ---- views ----------------------------------------------------------------------------------------------
 
     function liabilities() public view returns (uint256) {
-        return reserve + operatorOwed + gasFund;
+        return reserve + operatorOwed;
     }
 
-    /// Cash held that no batch has credited yet.
+    /// Cash held that no batch has credited yet. Exact: nothing but deposits and payouts moves this balance.
     function unaccounted() public view returns (uint256) {
         uint256 bal = address(this).balance;
         uint256 owed = liabilities();
         return bal > owed ? bal - owed : 0;
-    }
-
-    /// Fees that have left the balance but are not yet taken out of the books. The next call absorbs them (rule 5);
-    /// until then `reserve` overstates what is really there by whatever of this reaches it.
-    function pendingFees() public view returns (uint256) {
-        uint256 owed = liabilities();
-        uint256 bal = address(this).balance;
-        return bal >= owed ? 0 : owed - bal;
     }
 
     /// What the reserve must hold for the next coupon to be paid in full.
@@ -143,23 +140,14 @@ contract BondServicer {
     /// A guarantee top-up straight into the reserve (the issuer's backstop). Counted apart from revenue so
     /// lenders can see it and price it.
     function topUpReserve() external payable {
-        _reconcile();
         reserve += msg.value;
         totalToppedUp += msg.value;
         emit ToppedUp(msg.sender, msg.value);
     }
 
-    /// Funds the scheduling fees (about 1.9 HBAR per execution on Hedera testnet).
-    function fundExecution() external payable {
-        _reconcile();
-        gasFund += msg.value;
-        emit ExecutionFunded(msg.sender, msg.value);
-    }
-
     /// Submits the box's TPM-signed batch. `TpmTrust` verifies the signature and consumes the batch nonce; then
     /// the cash the batch accounts for (capped by the cash held) goes through the waterfall.
     function settleBatch(bytes32 root, uint256 total, bytes calldata signature) external returns (uint256 credited) {
-        _reconcile();
         uint256 nonce = trust.settleBatch(ekHash, root, total, signature);
         uint256 cash = unaccounted();
         credited = total < cash ? total : cash;
@@ -181,39 +169,37 @@ contract BondServicer {
     // ---- coupons ---------------------------------------------------------------------------------------------------
 
     /// Starts the scheduled chain; the first tick runs `firstDelay` seconds from now. Reverts if the Schedule
-    /// Service refuses so the issuer sees it.
+    /// Service refuses to schedule or the vault cannot sign, so the issuer sees it.
     function start(uint256 firstDelay) external {
         if (msg.sender != issuer) revert NotIssuer();
         if (running) revert AlreadyRunning();
         if (couponsDone >= couponCount) revert AlreadyMatured();
-        (int64 rc, bool ok) = _schedule(firstDelay);
-        if (rc != SUCCESS) revert ScheduleRefused(ok ? rc : int64(0));
+        _scheduleOrRevert(firstDelay);
     }
 
-    /// Restarts a chain that died (the Schedule Service refused or ran out of funds). Permissionless: it only
-    /// ever schedules this contract's own tick and the fee comes out of the execution fund.
+    /// Restarts a chain that died (the Schedule Service refused, the vault could not sign or ran out of funds).
+    /// Permissionless: it only ever schedules this contract's own tick, paid by the vault. It reverts if the
+    /// schedule or the signature is refused, so the caller sees why it did not restart.
     function kick() external {
         if (running) revert AlreadyRunning();
         if (couponsDone >= couponCount) revert AlreadyMatured();
-        _schedule(period);
+        _scheduleOrRevert(period);
     }
 
-    /// The scheduled tick. Only the Schedule Service can run it (the call's sender is this contract, its payer).
-    /// It must never revert on a short reserve: see rule 4.
+    function _scheduleOrRevert(uint256 delay) internal {
+        (int64 rc, int64 signRc) = _schedule(delay);
+        if (rc != SUCCESS) revert ScheduleRefused(rc);
+        if (signRc != SUCCESS) revert SigningRefused(signRc);
+    }
+
+    /// The scheduled tick. A scheduled call runs with its payer as sender, and the vault has no function that calls
+    /// this, so only the Schedule Service can run it. It must never revert on a short reserve: see rule 4.
     function payCoupon() external {
-        if (msg.sender != address(this)) revert NotScheduler();
+        if (msg.sender != vault) revert NotScheduler();
         // A duplicate or stale scheduled call after the last coupon must not record a coupon that does not exist.
         if (couponsDone >= couponCount) return;
-        // No _reconcile() here. While a scheduled call runs, the Schedule Service holds gasLimit x gasPrice off this
-        // balance and refunds the unused part afterwards (measured on Hedera testnet: about 334M held, 253M charged,
-        // 81M refunded). Reconciling now would book the hold as a lost fee and the refund would then look like
-        // unattributed cash that a batch could credit as revenue. The next ordinary call books the real fee.
-        // The payout is capped by the balance actually held, so a hold larger than the execution fund and the
-        // operator's share shortens the coupon instead of making the call fail.
-
         uint256 due = couponDue + arrears;
         uint256 pay = reserve < due ? reserve : due;
-        if (pay > address(this).balance) pay = address(this).balance;
         uint256 index = couponsDone++;
         if (pay > 0) {
             reserve -= pay;
@@ -241,7 +227,6 @@ contract BondServicer {
     /// After the last coupon, pays arrears from whatever the reserve holds. Anyone may call it.
     function settleArrears() external {
         if (couponsDone < couponCount) revert CouponsRemain();
-        _reconcile();
         uint256 pay = reserve < arrears ? reserve : arrears;
         if (pay > 0) {
             reserve -= pay;
@@ -268,7 +253,6 @@ contract BondServicer {
 
     function withdrawOperator() external returns (uint256 amount) {
         if (msg.sender != operator) revert NotOperator();
-        _reconcile();
         amount = operatorOwed;
         if (amount == 0) revert NothingOwed();
         operatorOwed = 0;
@@ -280,44 +264,39 @@ contract BondServicer {
 
     // ---- internals --------------------------------------------------------------------------------------------------------
 
-    /// Scheduling fees leave the balance without a call into this contract. Whenever the books exceed the balance,
-    /// the difference is a fee: the execution fund absorbs it first, then the operator's share, the reserve last.
-    function _reconcile() internal {
-        uint256 owed = liabilities();
-        uint256 bal = address(this).balance;
-        if (bal >= owed) return;
-        uint256 lost = owed - bal;
-        emit FeesObserved(lost);
-        uint256 t = lost < gasFund ? lost : gasFund;
-        gasFund -= t;
-        lost -= t;
-        t = lost < operatorOwed ? lost : operatorOwed;
-        operatorOwed -= t;
-        lost -= t;
-        reserve -= lost;
-    }
-
-    function _schedule(uint256 delay) internal returns (int64 rc, bool callOk) {
+    /// Schedules the next tick with the vault as payer and has the vault sign it in the same call. `running` is
+    /// true only if both succeed: an unsigned schedule never executes (measured on Hedera testnet).
+    function _schedule(uint256 delay) internal returns (int64 rc, int64 signRc) {
         uint256 at = block.timestamp + delay;
-        bytes memory ret;
-        (callOk, ret) = HSS.call(
+        (bool callOk, bytes memory ret) = HSS.call(
             abi.encodeWithSignature(
-                "scheduleCall(address,uint256,uint256,uint64,bytes)",
+                "scheduleCallWithPayer(address,address,uint256,uint256,uint64,bytes)",
                 address(this),
+                vault,
                 at,
                 SCHEDULE_GAS,
                 uint64(0),
                 abi.encodeCall(this.payCoupon, ())
             )
         );
-        if (callOk && ret.length >= 64) (rc,) = abi.decode(ret, (int64, address));
-        if (callOk && rc == SUCCESS) {
-            running = true;
-            nextCouponAt = at;
-            emit Scheduled(at);
-        } else {
+        address schedule;
+        if (callOk && ret.length >= 64) (rc, schedule) = abi.decode(ret, (int64, address));
+        if (!callOk || rc != SUCCESS) {
             running = false;
             emit ScheduleFailed(rc, callOk);
+            return (rc, 0);
         }
+
+        bool signOk;
+        (signOk, ret) = vault.call(abi.encodeCall(IFeeVault.authorize, (schedule)));
+        if (signOk && ret.length >= 32) signRc = abi.decode(ret, (int64));
+        if (!signOk || signRc != SUCCESS) {
+            running = false;
+            emit SigningFailed(signRc, signOk);
+            return (rc, signRc);
+        }
+        running = true;
+        nextCouponAt = at;
+        emit Scheduled(at);
     }
 }

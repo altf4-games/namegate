@@ -3,6 +3,7 @@ pragma solidity ^0.8.26;
 
 import {Test} from "forge-std/Test.sol";
 import {BondServicer} from "../contracts/BondServicer.sol";
+import {FeeVault} from "../contracts/FeeVault.sol";
 import {MockTrust, MockHss, ReentrantOperator, RejectsFunds} from "./doubles/Doubles.sol";
 import {CouponDistributor} from "../../contracts/hedera/CouponDistributor.sol";
 import {FakeBondCoupons, FakeControlList} from "../../contracts/test/CouponDistributorDoubles.sol";
@@ -13,6 +14,7 @@ contract BondServicerTest is Test {
     BondServicer s;
     MockTrust trust;
     MockHss hss;
+    FeeVault vault;
     CouponDistributor distributor;
 
     address constant ISSUER = address(0x155);
@@ -29,14 +31,16 @@ contract BondServicerTest is Test {
     event Scheduled(uint256 expiry);
     event ScheduleFailed(int64 rc, bool callOk);
     event Matured();
-    event FeesObserved(uint256 amount);
+    event SigningFailed(int64 rc, bool callOk);
 
     function setUp() public {
         trust = new MockTrust();
         vm.etch(HSS, address(new MockHss()).code);
         hss = MockHss(HSS);
         distributor = new CouponDistributor(address(new FakeBondCoupons()), address(new FakeControlList()), 1);
-        s = new BondServicer(address(trust), EK, address(distributor), ISSUER, OPERATOR, DUE, PERIOD, COUPONS);
+        vault = new FeeVault();
+        s = new BondServicer(address(trust), EK, address(distributor), address(vault), ISSUER, OPERATOR, DUE, PERIOD, COUPONS);
+        vault.bind(address(s));
         vm.deal(PAYER, 1_000_000);
     }
 
@@ -58,14 +62,16 @@ contract BondServicerTest is Test {
         return _settle(amount);
     }
 
-    /// Any ordinary call reconciles the books; a zero top-up is the cheapest one.
-    function _bookFees() internal {
-        vm.prank(PAYER);
-        s.fundExecution{value: 0}();
+    /// A servicer with its own vault, for tests that need a second one.
+    function _servicer(address distributor_, address operator_) internal returns (BondServicer t, FeeVault v) {
+        v = new FeeVault();
+        t = new BondServicer(address(trust), EK, distributor_, address(v), ISSUER, operator_, DUE, PERIOD, COUPONS);
+        v.bind(address(t));
     }
 
+    /// The Schedule Service runs a scheduled call with the payer as the sender (measured on Hedera testnet).
     function _tick() internal {
-        vm.prank(address(s));
+        vm.prank(address(vault));
         s.payCoupon();
     }
 
@@ -146,7 +152,7 @@ contract BondServicerTest is Test {
         assertEq(s.settleBatch(keccak256("r2"), 500, hex"00"), 180);
     }
 
-    // ---- topping up and the execution fund ----------------------------------------------------------------
+    // ---- topping up ----------------------------------------------------------------
 
     function test_aTopUpGoesToTheReserveAndIsCountedSeparatelyFromRevenue() public {
         vm.prank(PAYER);
@@ -154,14 +160,6 @@ contract BondServicerTest is Test {
         assertEq(s.reserve(), 250);
         assertEq(s.totalToppedUp(), 250);
         assertEq(s.totalCredited(), 0);
-    }
-
-    function test_theExecutionFundIsNotReserve() public {
-        vm.prank(PAYER);
-        s.fundExecution{value: 40}();
-        assertEq(s.gasFund(), 40);
-        assertEq(s.reserve(), 0);
-        assertEq(s.unaccounted(), 0);
     }
 
     // ---- the coupon tick -----------------------------------------------------------------------------------------
@@ -253,10 +251,17 @@ contract BondServicerTest is Test {
         assertEq(s.target(), 350);
     }
 
-    function test_onlyTheSchedulerMayRunTheTick() public {
+    function test_onlyTheVaultMayRunTheTick() public {
         vm.expectRevert(BondServicer.NotScheduler.selector);
         s.payCoupon();
         vm.prank(OPERATOR);
+        vm.expectRevert(BondServicer.NotScheduler.selector);
+        s.payCoupon();
+        vm.prank(ISSUER);
+        vm.expectRevert(BondServicer.NotScheduler.selector);
+        s.payCoupon();
+        // the servicer itself is not the scheduler any more: the payer is
+        vm.prank(address(s));
         vm.expectRevert(BondServicer.NotScheduler.selector);
         s.payCoupon();
     }
@@ -353,11 +358,11 @@ contract BondServicerTest is Test {
 
     function test_aDistributorThatRefusesFundsDoesNotRevertTheTick() public {
         RejectsFunds sink = new RejectsFunds();
-        BondServicer t = new BondServicer(address(trust), EK, address(sink), ISSUER, OPERATOR, DUE, PERIOD, COUPONS);
+        (BondServicer t, FeeVault v) = _servicer(address(sink), OPERATOR);
         vm.deal(address(t), 100);
         t.settleBatch(keccak256("r"), 100, hex"00");
         assertEq(t.reserve(), 100);
-        vm.prank(address(t));
+        vm.prank(address(v));
         t.payCoupon();
         assertEq(t.reserve(), 100, "the money stays in the reserve");
         assertEq(t.arrears(), 100);
@@ -365,67 +370,95 @@ contract BondServicerTest is Test {
         assertEq(t.totalToDistributor(), 0);
     }
 
-    // ---- scheduling fees come out of the contract's own balance -----------------------------------------------------
+    // ---- scheduling fees are paid by the vault, never by this contract ---------------------------------------------------
 
-    function test_aFeeIsTakenFromTheExecutionFundFirst() public {
-        vm.prank(PAYER);
-        s.fundExecution{value: 50}();
-        _revenue(150);
-        vm.deal(address(s), address(s).balance - 20);
+    function test_theNextCallIsScheduledWithTheVaultAsPayer() public {
+        _start();
+        assertEq(hss.last().payer, address(vault));
         _tick();
-        assertEq(address(distributor).balance, 100);
-        assertEq(s.pendingFees(), 20, "the tick does not book fees: its balance is held down while it runs");
-        vm.expectEmit(false, false, false, true);
-        emit FeesObserved(20);
-        _bookFees();
-        assertEq(s.gasFund(), 30);
-        assertEq(s.reserve(), 0);
-        assertEq(s.operatorOwed(), 50);
+        assertEq(hss.last().payer, address(vault));
+        assertEq(hss.callCount(), 2);
     }
 
-    function test_afterTheExecutionFundTheOperatorBearsTheFeeBeforeTheReserve() public {
-        vm.prank(PAYER);
-        s.fundExecution{value: 10}();
-        _revenue(130); // reserve 100, operator 30
-        vm.deal(address(s), address(s).balance - 25); // fee 25: 10 from the fund, 15 from the operator
+    function test_everyScheduleIsSignedByTheVaultInTheSameCall() public {
+        _start();
+        assertEq(hss.signedCount(), 1);
+        assertEq(hss.signedSchedules(0), hss.scheduleAddress(1));
+        assertEq(hss.signers(0), address(vault));
         _tick();
-        _bookFees();
-        assertEq(s.gasFund(), 0);
-        assertEq(s.operatorOwed(), 15);
-        assertEq(address(distributor).balance, 100);
+        assertEq(hss.signedCount(), 2);
+        assertEq(hss.signedSchedules(1), hss.scheduleAddress(2), "the schedule the tick created is the one signed");
     }
 
-    /// What the live chain showed (Hedera testnet, see the notes): the Schedule Service holds gasLimit x gasPrice off
-    /// the contract's balance while the tick runs, then charges the real fee and refunds the rest afterwards. The tick
-    /// must not book the hold as a fee, and the refund must not turn into cash that a batch could credit as revenue.
-    function test_aHoldThenRefundIsNotBookedAsAFeeAndNotCreditedAsRevenue() public {
-        vm.prank(PAYER);
-        s.fundExecution{value: 1000}();
-        _revenue(100);
-        uint256 hold = 334;
-        uint256 fee = 253;
-        uint256 balanceBefore = address(s).balance;
-        vm.deal(address(s), balanceBefore - hold); // held while the tick runs
+    function test_aTickMovesOnlyTheCouponOutOfTheServicer() public {
+        _revenue(250);
+        uint256 before = address(s).balance;
         _tick();
-        assertEq(address(distributor).balance, 100, "the coupon is paid while the hold is in place");
-        assertEq(s.gasFund(), 1000, "the tick did not book the hold as a lost fee");
-        vm.deal(address(s), address(s).balance + (hold - fee)); // refund of the unused part
-        assertEq(s.unaccounted(), 0, "the refund is not unattributed cash");
-        assertEq(s.pendingFees(), fee, "only the real fee is outstanding");
-        _bookFees();
-        assertEq(s.gasFund(), 1000 - fee);
+        assertEq(before - address(s).balance, 100, "no fee, hold or refund touches this contract");
+        assertEq(s.reserve() + s.operatorOwed(), address(s).balance);
         assertEq(s.unaccounted(), 0);
-        // a batch attesting more than the cash that really arrived credits nothing for the refund
-        assertEq(s.settleBatch(keccak256("r"), 500, hex"00"), 0);
-        assertEq(s.totalCredited(), 100);
     }
 
-    function test_aFeeLargerThanFundAndOperatorOwedReachesTheReserveLast() public {
+    /// The failure the first design had: with fees taken from the servicer's balance a deposit could be netted against
+    /// an unbooked fee and the rescue batch credited nothing. Fees are no longer in the balance, so cash that arrives
+    /// between ticks is credited in full whatever the Schedule Service charged.
+    function test_cashArrivingAfterATickIsCreditedInFull() public {
+        _start();
+        _tick(); // coupon missed, fee charged to the vault elsewhere
+        assertEq(s.arrears(), 100);
+        _cash(200);
+        assertEq(s.unaccounted(), 200);
+        assertEq(_settle(200), 200);
+        assertEq(s.reserve(), 200, "the rescue goes to the reserve in full");
+        assertEq(s.totalCredited(), 200);
+    }
+
+    function test_aSchedulerThatRefusesTheSignatureEndsTheChainButTheCouponIsStillPaid() public {
         _revenue(100);
-        vm.deal(address(s), address(s).balance - 40);
+        _start();
+        hss.setSignRc(-2);
+        vm.expectEmit(false, false, false, true);
+        emit SigningFailed(-2, true);
         _tick();
-        assertEq(address(distributor).balance, 60);
-        assertEq(s.arrears(), 40);
+        assertEq(address(distributor).balance, 100);
+        assertFalse(s.running(), "an unsigned schedule never runs, so the chain is not running");
+    }
+
+    function test_aSigningCallThatRevertsDoesNotRevertTheTick() public {
+        _revenue(100);
+        _start();
+        hss.setSignReverts(true);
+        vm.expectEmit(false, false, false, true);
+        emit SigningFailed(0, true);
+        _tick();
+        assertEq(address(distributor).balance, 100);
+        assertFalse(s.running());
+    }
+
+    function test_aStartThatCannotBeSignedRevertsSoTheIssuerSeesIt() public {
+        hss.setSignRc(-2);
+        vm.prank(ISSUER);
+        vm.expectRevert(abi.encodeWithSelector(BondServicer.SigningRefused.selector, int64(-2)));
+        s.start(PERIOD);
+        assertFalse(s.running());
+    }
+
+    function test_aKickAfterASigningFailureRestartsTheChain() public {
+        _start();
+        hss.setSignRc(-2);
+        _tick();
+        assertFalse(s.running());
+        hss.setSignRc(0);
+        vm.prank(PAYER);
+        s.kick();
+        assertTrue(s.running());
+    }
+
+    function test_theServicerHoldsNoFeeFundAnyMore() public {
+        // sending cash to the servicer never creates a fee balance: every unit is either revenue or unattested cash
+        _cash(70);
+        assertEq(s.unaccounted(), 70);
+        assertEq(s.reserve() + s.operatorOwed(), 0);
     }
 
     function test_aStaleTickAfterMaturityChangesNothing() public {
@@ -445,18 +478,6 @@ contract BondServicerTest is Test {
         assertEq(hss.callCount(), calls);
     }
 
-    function test_pendingFeesShowWhatTheNextCallWillAbsorb() public {
-        vm.prank(PAYER);
-        s.fundExecution{value: 50}();
-        assertEq(s.pendingFees(), 0);
-        vm.deal(address(s), address(s).balance - 20);
-        assertEq(s.pendingFees(), 20);
-        vm.prank(PAYER);
-        s.fundExecution{value: 0}();
-        assertEq(s.pendingFees(), 0);
-        assertEq(s.gasFund(), 30);
-    }
-
     // ---- the operator ---------------------------------------------------------------------------------------------------
 
     function test_theOperatorWithdrawsWhatTheWaterfallLeftAndNothingTwice() public {
@@ -472,18 +493,6 @@ contract BondServicerTest is Test {
         s.withdrawOperator();
     }
 
-    /// A pending fee must come out of the operator's share, never out of the reserve's cash.
-    function test_aPendingFeeReducesWhatTheOperatorTakesAndLeavesTheReserveWhole() public {
-        _revenue(180); // reserve 100, operator 80
-        vm.deal(address(s), address(s).balance - 30); // a 30 fee has left the balance, not yet booked
-        uint256 before = OPERATOR.balance;
-        vm.prank(OPERATOR);
-        assertEq(s.withdrawOperator(), 50);
-        assertEq(OPERATOR.balance - before, 50);
-        assertEq(s.reserve(), 100);
-        assertEq(address(s).balance, 100, "the reserve's cash is untouched");
-    }
-
     function test_nobodyElseWithdrawsForTheOperator() public {
         _revenue(180);
         vm.expectRevert(BondServicer.NotOperator.selector);
@@ -492,7 +501,7 @@ contract BondServicerTest is Test {
 
     function test_anOperatorThatReentersGetsNothingExtra() public {
         ReentrantOperator op = new ReentrantOperator();
-        BondServicer t = new BondServicer(address(trust), EK, address(distributor), ISSUER, address(op), DUE, PERIOD, COUPONS);
+        (BondServicer t,) = _servicer(address(distributor), address(op));
         op.arm(address(t));
         vm.deal(address(t), 180);
         t.settleBatch(keccak256("r"), 180, hex"00");
@@ -543,37 +552,37 @@ contract BondServicerTest is Test {
 
     function test_constructionRefusesZeroAddressesAndEmptySchedules() public {
         vm.expectRevert(BondServicer.BadConfig.selector);
-        new BondServicer(address(0), EK, address(distributor), ISSUER, OPERATOR, DUE, PERIOD, COUPONS);
+        new BondServicer(address(0), EK, address(distributor), address(vault), ISSUER, OPERATOR, DUE, PERIOD, COUPONS);
         vm.expectRevert(BondServicer.BadConfig.selector);
-        new BondServicer(address(trust), EK, address(0), ISSUER, OPERATOR, DUE, PERIOD, COUPONS);
+        new BondServicer(address(trust), EK, address(0), address(vault), ISSUER, OPERATOR, DUE, PERIOD, COUPONS);
         vm.expectRevert(BondServicer.BadConfig.selector);
-        new BondServicer(address(trust), EK, address(distributor), address(0), OPERATOR, DUE, PERIOD, COUPONS);
+        new BondServicer(address(trust), EK, address(distributor), address(0), ISSUER, OPERATOR, DUE, PERIOD, COUPONS);
         vm.expectRevert(BondServicer.BadConfig.selector);
-        new BondServicer(address(trust), EK, address(distributor), ISSUER, address(0), DUE, PERIOD, COUPONS);
+        new BondServicer(address(trust), EK, address(distributor), address(vault), address(0), OPERATOR, DUE, PERIOD, COUPONS);
         vm.expectRevert(BondServicer.BadConfig.selector);
-        new BondServicer(address(trust), EK, address(distributor), ISSUER, OPERATOR, DUE, 0, COUPONS);
+        new BondServicer(address(trust), EK, address(distributor), address(vault), ISSUER, address(0), DUE, PERIOD, COUPONS);
         vm.expectRevert(BondServicer.BadConfig.selector);
-        new BondServicer(address(trust), EK, address(distributor), ISSUER, OPERATOR, DUE, PERIOD, 0);
+        new BondServicer(address(trust), EK, address(distributor), address(vault), ISSUER, OPERATOR, DUE, 0, COUPONS);
+        vm.expectRevert(BondServicer.BadConfig.selector);
+        new BondServicer(address(trust), EK, address(distributor), address(vault), ISSUER, OPERATOR, DUE, PERIOD, 0);
     }
 
     // ---- fuzz ---------------------------------------------------------------------------------------------------------------
 
-    /// For any revenue and reserve the tick never reverts, never pays more than due, and the books still add up.
-    function testFuzz_theTickNeverRevertsAndNeverOverpays(uint96 revenue, uint96 topUp, uint96 fee) public {
-        vm.deal(PAYER, uint256(revenue) + topUp + 1);
+    /// For any revenue and reserve the tick never reverts, never pays more than due, and the books are exact.
+    function testFuzz_theTickNeverRevertsAndNeverOverpays(uint96 revenue, uint96 topUp, uint96 stray) public {
+        vm.deal(PAYER, uint256(revenue) + topUp + stray + 1);
         if (topUp > 0) {
             vm.prank(PAYER);
             s.topUpReserve{value: topUp}();
         }
         if (revenue > 0) _revenue(revenue);
-        uint256 bal = address(s).balance;
-        uint256 burn = bound(fee, 0, bal);
-        vm.deal(address(s), bal - burn);
+        if (stray > 0) _cash(stray);
         uint256 dueBefore = s.couponDue() + s.arrears();
         _tick();
         assertLe(address(distributor).balance, dueBefore);
-        _bookFees();
-        assertGe(address(s).balance, s.reserve() + s.operatorOwed() + s.gasFund(), "the books exceed the balance");
+        assertEq(address(s).balance, s.reserve() + s.operatorOwed() + s.unaccounted(), "the books are not exact");
+        assertEq(s.unaccounted(), stray, "cash nobody attested is still all there");
         assertEq(s.sweep(), s.arrears() > 0);
     }
 

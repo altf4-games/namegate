@@ -41,8 +41,8 @@
  },
  {
   "name": "coupon pays more than due",
-  "old": "uint256 pay = reserve < due ? reserve : due;\n        if (pay > address",
-  "new": "uint256 pay = reserve;\n        if (pay > address"
+  "old": "uint256 pay = reserve < due ? reserve : due;",
+  "new": "uint256 pay = reserve;"
  },
  {
   "name": "coupon due ignores arrears",
@@ -61,28 +61,18 @@
  },
  {
   "name": "anyone can run the tick",
-  "old": "if (msg.sender != address(this)) revert NotScheduler();",
+  "old": "if (msg.sender != vault) revert NotScheduler();",
   "new": ""
  },
  {
   "name": "next call not scheduled",
-  "old": "        if (couponsDone < couponCount) {\n            _schedule(period);\n        } else {",
-  "new": "        if (couponsDone < couponCount) {\n        } else {"
+  "old": "        if (couponsDone < couponCount) {\n            _schedule(period);",
+  "new": "        if (couponsDone < couponCount) {"
  },
  {
   "name": "stale tick after maturity counted",
-  "old": "if (couponsDone >= couponCount) return;\n        // No _reconcile() here.",
-  "new": "// No _reconcile() here."
- },
- {
-  "name": "execution fund does not absorb fees first",
-  "old": "uint256 t = lost < gasFund ? lost : gasFund;",
-  "new": "uint256 t = 0;"
- },
- {
-  "name": "operator does not bear fees before the reserve",
-  "old": "t = lost < operatorOwed ? lost : operatorOwed;",
-  "new": "t = 0;"
+  "old": "if (couponsDone >= couponCount) return;\n",
+  "new": "\n"
  },
  {
   "name": "failed distributor transfer loses the money",
@@ -105,14 +95,9 @@
   "new": ""
  },
  {
-  "name": "withdraw without reconcile",
-  "old": "        _reconcile();\n        amount = operatorOwed;",
-  "new": "        amount = operatorOwed;"
- },
- {
   "name": "anyone starts the chain",
-  "old": "if (msg.sender != issuer) revert NotIssuer();\n        if (running) revert AlreadyRunning();\n        if (couponsDone >= couponCount) revert AlreadyMatured();\n        (int64 rc, bool ok)",
-  "new": "if (running) revert AlreadyRunning();\n        if (couponsDone >= couponCount) revert AlreadyMatured();\n        (int64 rc, bool ok)"
+  "old": "if (msg.sender != issuer) revert NotIssuer();\n        if (running) revert AlreadyRunning();\n        if (couponsDone >= couponCount) revert AlreadyMatured();\n        _scheduleOrRevert(firstDelay);",
+  "new": "if (running) revert AlreadyRunning();\n        if (couponsDone >= couponCount) revert AlreadyMatured();\n        _scheduleOrRevert(firstDelay);"
  },
  {
   "name": "anyone sets the coupon amount",
@@ -126,18 +111,13 @@
  },
  {
   "name": "kick works after maturity",
-  "old": "        if (couponsDone >= couponCount) revert AlreadyMatured();\n        _schedule(period);",
-  "new": "        _schedule(period);"
+  "old": "        if (couponsDone >= couponCount) revert AlreadyMatured();\n        _scheduleOrRevert(period);",
+  "new": "        _scheduleOrRevert(period);"
  },
  {
   "name": "top-up counted as revenue",
   "old": "totalToppedUp += msg.value;",
   "new": "totalCredited += msg.value;"
- },
- {
-  "name": "execution fund counted as reserve",
-  "old": "gasFund += msg.value;\n        emit ExecutionFunded",
-  "new": "reserve += msg.value;\n        emit ExecutionFunded"
  },
  {
   "name": "arrears settled while coupons remain",
@@ -156,22 +136,57 @@
  },
  {
   "name": "schedule success code accepted for any rc",
-  "old": "if (callOk && rc == SUCCESS) {",
-  "new": "if (callOk) {"
+  "old": "if (!callOk || rc != SUCCESS) {",
+  "new": "if (!callOk) {"
  },
  {
   "name": "start swallows a refused schedule",
-  "old": "if (rc != SUCCESS) revert ScheduleRefused(ok ? rc : int64(0));",
+  "old": "if (rc != SUCCESS) revert ScheduleRefused(rc);",
   "new": ""
  },
  {
-  "name": "tick books the hold as a fee",
-  "old": "        if (couponsDone >= couponCount) return;\n        // No _reconcile() here.",
-  "new": "        if (couponsDone >= couponCount) return;\n        _reconcile();\n        // No _reconcile() here."
+  "name": "tick accepted from the servicer itself",
+  "old": "if (msg.sender != vault) revert NotScheduler();",
+  "new": "if (msg.sender != vault && msg.sender != address(this)) revert NotScheduler();"
  },
  {
-  "name": "payout not capped by the balance",
-  "old": "        if (pay > address(this).balance) pay = address(this).balance;\n",
+  "name": "schedule names no payer",
+  "old": "                address(this),\n                vault,\n                at,",
+  "new": "                address(this),\n                address(this),\n                at,"
+ },
+ {
+  "name": "schedule never signed by the vault",
+  "old": "(signOk, ret) = vault.call(abi.encodeCall(IFeeVault.authorize, (schedule)));",
+  "new": "signOk = true; signRc = SUCCESS;"
+ },
+ {
+  "name": "wrong schedule signed",
+  "old": "abi.encodeCall(IFeeVault.authorize, (schedule))",
+  "new": "abi.encodeCall(IFeeVault.authorize, (address(this)))"
+ },
+ {
+  "name": "signing refusal accepted",
+  "old": "if (!signOk || signRc != SUCCESS) {",
+  "new": "if (!signOk) {"
+ },
+ {
+  "name": "signing failure leaves the chain marked running",
+  "old": "            emit SigningFailed(signRc, signOk);\n            return (rc, signRc);",
+  "new": "            emit SigningFailed(signRc, signOk);\n            running = true;\n            return (rc, signRc);"
+ },
+ {
+  "name": "start swallows a refused signature",
+  "old": "if (signRc != SUCCESS) revert SigningRefused(signRc);",
   "new": ""
+ },
+ {
+  "name": "unaccounted ignores the operator share",
+  "old": "return reserve + operatorOwed;\n    }",
+  "new": "return reserve;\n    }"
+ },
+ {
+  "name": "top-up not added to the reserve",
+  "old": "reserve += msg.value;\n        totalToppedUp += msg.value;",
+  "new": "totalToppedUp += msg.value;"
  }
 ]
