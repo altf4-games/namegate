@@ -204,10 +204,16 @@ contract BondServicer {
         if (msg.sender != address(this)) revert NotScheduler();
         // A duplicate or stale scheduled call after the last coupon must not record a coupon that does not exist.
         if (couponsDone >= couponCount) return;
-        _reconcile();
+        // No _reconcile() here. While a scheduled call runs, the Schedule Service holds gasLimit x gasPrice off this
+        // balance and refunds the unused part afterwards (measured on Hedera testnet: about 334M held, 253M charged,
+        // 81M refunded). Reconciling now would book the hold as a lost fee and the refund would then look like
+        // unattributed cash that a batch could credit as revenue. The next ordinary call books the real fee.
+        // The payout is capped by the balance actually held, so a hold larger than the execution fund and the
+        // operator's share shortens the coupon instead of making the call fail.
 
         uint256 due = couponDue + arrears;
         uint256 pay = reserve < due ? reserve : due;
+        if (pay > address(this).balance) pay = address(this).balance;
         uint256 index = couponsDone++;
         if (pay > 0) {
             reserve -= pay;

@@ -58,6 +58,12 @@ contract BondServicerTest is Test {
         return _settle(amount);
     }
 
+    /// Any ordinary call reconciles the books; a zero top-up is the cheapest one.
+    function _bookFees() internal {
+        vm.prank(PAYER);
+        s.fundExecution{value: 0}();
+    }
+
     function _tick() internal {
         vm.prank(address(s));
         s.payCoupon();
@@ -366,12 +372,14 @@ contract BondServicerTest is Test {
         s.fundExecution{value: 50}();
         _revenue(150);
         vm.deal(address(s), address(s).balance - 20);
+        _tick();
+        assertEq(address(distributor).balance, 100);
+        assertEq(s.pendingFees(), 20, "the tick does not book fees: its balance is held down while it runs");
         vm.expectEmit(false, false, false, true);
         emit FeesObserved(20);
-        _tick();
+        _bookFees();
         assertEq(s.gasFund(), 30);
-        assertEq(s.reserve(), 0); // paid out
-        assertEq(address(distributor).balance, 100);
+        assertEq(s.reserve(), 0);
         assertEq(s.operatorOwed(), 50);
     }
 
@@ -381,9 +389,35 @@ contract BondServicerTest is Test {
         _revenue(130); // reserve 100, operator 30
         vm.deal(address(s), address(s).balance - 25); // fee 25: 10 from the fund, 15 from the operator
         _tick();
+        _bookFees();
         assertEq(s.gasFund(), 0);
         assertEq(s.operatorOwed(), 15);
         assertEq(address(distributor).balance, 100);
+    }
+
+    /// What the live chain showed (Hedera testnet, see the notes): the Schedule Service holds gasLimit x gasPrice off
+    /// the contract's balance while the tick runs, then charges the real fee and refunds the rest afterwards. The tick
+    /// must not book the hold as a fee, and the refund must not turn into cash that a batch could credit as revenue.
+    function test_aHoldThenRefundIsNotBookedAsAFeeAndNotCreditedAsRevenue() public {
+        vm.prank(PAYER);
+        s.fundExecution{value: 1000}();
+        _revenue(100);
+        uint256 hold = 334;
+        uint256 fee = 253;
+        uint256 balanceBefore = address(s).balance;
+        vm.deal(address(s), balanceBefore - hold); // held while the tick runs
+        _tick();
+        assertEq(address(distributor).balance, 100, "the coupon is paid while the hold is in place");
+        assertEq(s.gasFund(), 1000, "the tick did not book the hold as a lost fee");
+        vm.deal(address(s), address(s).balance + (hold - fee)); // refund of the unused part
+        assertEq(s.unaccounted(), 0, "the refund is not unattributed cash");
+        assertEq(s.pendingFees(), fee, "only the real fee is outstanding");
+        _bookFees();
+        assertEq(s.gasFund(), 1000 - fee);
+        assertEq(s.unaccounted(), 0);
+        // a batch attesting more than the cash that really arrived credits nothing for the refund
+        assertEq(s.settleBatch(keccak256("r"), 500, hex"00"), 0);
+        assertEq(s.totalCredited(), 100);
     }
 
     function test_aFeeLargerThanFundAndOperatorOwedReachesTheReserveLast() public {
@@ -538,6 +572,7 @@ contract BondServicerTest is Test {
         uint256 dueBefore = s.couponDue() + s.arrears();
         _tick();
         assertLe(address(distributor).balance, dueBefore);
+        _bookFees();
         assertGe(address(s).balance, s.reserve() + s.operatorOwed() + s.gasFund(), "the books exceed the balance");
         assertEq(s.sweep(), s.arrears() > 0);
     }
