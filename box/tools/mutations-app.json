@@ -1,0 +1,67 @@
+[
+ {
+  "name": "payment asked before validation",
+  "old": "app.post(\"/v1/complete\", refuse, pay,",
+  "new": "app.post(\"/v1/complete\", pay, refuse,"
+ },
+ {
+  "name": "busy limit off by one",
+  "old": "inFlight >= limit",
+  "new": "inFlight > limit"
+ },
+ {
+  "name": "slot never taken",
+  "old": "    inFlight++;\n",
+  "new": ""
+ },
+ {
+  "name": "receipt amount zero",
+  "old": "String(ctx.requirements.amount)",
+  "new": "\"0\""
+ },
+ {
+  "name": "receipt payer blank",
+  "old": "String(ctx.result.payer ?? \"\")",
+  "new": "\"\""
+ },
+ {
+  "name": "receipt tx id not the payment",
+  "old": "txId: String(ctx.result.transaction)",
+  "new": "txId: String(ctx.result.payer)"
+ },
+ {
+  "name": "receipt prompt hash taken from the answer",
+  "old": "promptSha256: body.promptSha256",
+  "new": "promptSha256: body.outputSha256"
+ },
+ {
+  "name": "model failure still answers 200",
+  "old": "res.status(502).json",
+  "new": "res.status(200).json"
+ },
+ {
+  "name": "output hash of the prompt",
+  "old": "outputSha256: sha256(c.text)",
+  "new": "outputSha256: sha256(prompt)"
+ },
+ {
+  "name": "validation skipped",
+  "old": "if (!v.ok) return void res.status(400).json({ error: v.error });",
+  "new": ""
+ },
+ {
+  "name": "payTo ignored",
+  "old": "payTo: cfg.payTo, price:",
+  "new": "payTo: \"0.0.1\", price:"
+ },
+ {
+  "name": "price ignored",
+  "old": "amount: cfg.priceTinybar } }],",
+  "new": "amount: \"1\" } }],"
+ },
+ {
+  "name": "slot never released",
+  "old": "    res.on(\"close\", release);\n    res.on(\"finish\", release);\n",
+  "new": ""
+ }
+]

@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtempSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import express from "express";
+import { createApp } from "../service/app.js";
+import type { Llm } from "../service/llm.js";
+import { Ledger } from "../service/receipts.js";
+
+const listen = (s: Server) => new Promise<number>((r) => s.listen(0, "127.0.0.1", () => r((s.address() as { port: number }).port)));
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+
+/** A stand-in facilitator that speaks the x402 HTTP protocol and approves or refuses on command. */
+async function fakeFacilitator(opts: { settleOk?: () => boolean } = {}) {
+  const calls = { verify: 0, settle: 0 };
+  let n = 0;
+  const f = express();
+  f.use(express.json());
+  f.get("/supported", (_q, r) =>
+    r.json({ kinds: [{ x402Version: 2, scheme: "exact", network: "hedera:testnet", extra: { feePayer: "0.0.1" } }], extensions: [], signers: {} }),
+  );
+  f.post("/verify", (_q, r) => { calls.verify++; r.json({ isValid: true, payer: "0.0.4242" }); });
+  f.post("/settle", (_q, r) => {
+    calls.settle++;
+    if (opts.settleOk && !opts.settleOk()) return void r.json({ success: false, errorReason: "insufficient_funds", transaction: "", network: "hedera:testnet" });
+    r.json({ success: true, payer: "0.0.4242", transaction: `0.0.4242@17963${String(++n).padStart(5, "0")}.000000001`, network: "hedera:testnet" });
+  });
+  const server = createServer(f);
+  const port = await listen(server);
+  return { url: `http://127.0.0.1:${port}`, calls, close: () => server.close() };
+}
+
+async function boot(llm: Llm, facilitator: { url: string }, maxConcurrent = 1) {
+  const dir = mkdtempSync(join(tmpdir(), "box-"));
+  const ledger = new Ledger(join(dir, "r.ndjson"), join(dir, "b.ndjson"));
+  const app = createApp({ ledger, llm, payTo: "0.0.99", priceTinybar: "1000000", facilitatorUrl: facilitator.url, maxConcurrent, log: () => {} });
+  const server = createServer(app);
+  const port = await listen(server);
+  return { ledger, base: `http://127.0.0.1:${port}`, close: () => server.close() };
+}
+
+const echo: Llm = { complete: async (p, m) => ({ text: `answer to ${p}`, model: "test-model", promptTokens: 3, completionTokens: Math.min(m, 5) }) };
+const post = (base: string, body: unknown, headers: Record<string, string> = {}) =>
+  fetch(`${base}/v1/complete`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+
+/** Builds the payment header a client would send, from the requirements the server announced. */
+async function paymentHeader(base: string, body: unknown): Promise<string> {
+  const unpaid = await post(base, body);
+  assert.equal(unpaid.status, 402);
+  const required = JSON.parse(Buffer.from(unpaid.headers.get("payment-required")!, "base64").toString("utf8"));
+  const payload = { x402Version: required.x402Version, resource: required.resource, accepted: required.accepts[0], payload: { transaction: "AAAA" } };
+  return Buffer.from(JSON.stringify(payload)).toString("base64");
+}
+
+test("an unpaid request is answered 402 and nothing runs", async () => {
+  const fac = await fakeFacilitator();
+  let ran = 0;
+  const s = await boot({ complete: async (...a) => (ran++, echo.complete(...a)) }, fac);
+  const res = await post(s.base, { prompt: "hi" });
+  assert.equal(res.status, 402);
+  const required = JSON.parse(Buffer.from(res.headers.get("payment-required")!, "base64").toString("utf8"));
+  assert.equal(required.accepts[0].payTo, "0.0.99", "the money is asked for into the configured account");
+  assert.equal(required.accepts[0].amount, "1000000");
+  assert.equal(required.accepts[0].asset, "0.0.0");
+  assert.equal(ran, 0);
+  assert.equal(s.ledger.all().length, 0);
+  assert.equal(fac.calls.settle, 0);
+  s.close(); fac.close();
+});
+
+test("a paid request is answered and its receipt hashes the prompt and the answer", async () => {
+  const fac = await fakeFacilitator();
+  const s = await boot(echo, fac);
+  const body = { prompt: "what is a coupon?", max_tokens: 20 };
+  const res = await post(s.base, body, { "payment-signature": await paymentHeader(s.base, body) });
+  assert.equal(res.status, 200);
+  const j = (await res.json()) as { output: string };
+  assert.equal(j.output, "answer to what is a coupon?");
+  const [r] = s.ledger.all();
+  assert.equal(r!.receipt.payer, "0.0.4242");
+  assert.match(r!.receipt.txId, /^0\.0\.4242@/);
+  assert.equal(r!.receipt.amountTinybar, "1000000");
+  assert.equal(r!.receipt.promptSha256, sha("what is a coupon?"));
+  assert.equal(r!.receipt.outputSha256, sha(j.output));
+  assert.equal(fac.calls.settle, 1);
+  s.close(); fac.close();
+});
+
+test("a malformed request is refused before any payment is asked for", async () => {
+  const fac = await fakeFacilitator();
+  const s = await boot(echo, fac);
+  for (const body of [{}, { prompt: "" }, { prompt: "x".repeat(1001) }, { prompt: "x", max_tokens: 9999 }]) {
+    const res = await post(s.base, body);
+    assert.equal(res.status, 400, JSON.stringify(body).slice(0, 40));
+  }
+  assert.equal(fac.calls.verify + fac.calls.settle, 0);
+  s.close(); fac.close();
+});
+
+test("a busy box refuses with 503 before asking for payment, and takes the next request once free", async () => {
+  const fac = await fakeFacilitator();
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const s = await boot({ complete: async (...a) => (await gate, echo.complete(...a)) }, fac);
+  const body = { prompt: "slow" };
+  const header = await paymentHeader(s.base, body);
+  const first = post(s.base, body, { "payment-signature": header });
+  await new Promise((r) => setTimeout(r, 150));
+  let secondStatus: number;
+  try {
+    secondStatus = (await post(s.base, body)).status;
+  } finally {
+    release();
+  }
+  assert.equal(secondStatus, 503);
+  assert.equal((await first).status, 200);
+  assert.equal((await post(s.base, body)).status, 402, "slot released: the next request reaches the payment step");
+  s.close(); fac.close();
+});
+
+test("a model failure returns 502 and the payment is not settled", async () => {
+  const fac = await fakeFacilitator();
+  const s = await boot({ complete: async () => { throw new Error("down"); } }, fac);
+  const body = { prompt: "hi" };
+  const res = await post(s.base, body, { "payment-signature": await paymentHeader(s.base, body) });
+  assert.equal(res.status, 502);
+  assert.equal(fac.calls.settle, 0);
+  assert.equal(s.ledger.all().length, 0);
+  s.close(); fac.close();
+});
+
+test("a payment the facilitator fails to settle yields no answer and no receipt", async () => {
+  const fac = await fakeFacilitator({ settleOk: () => false });
+  const s = await boot(echo, fac);
+  const body = { prompt: "hi" };
+  const res = await post(s.base, body, { "payment-signature": await paymentHeader(s.base, body) });
+  assert.equal(res.status, 402);
+  assert.equal(s.ledger.all().length, 0);
+  s.close(); fac.close();
+});
+
+test("/info announces the price and recipient; /health reports pending receipts", async () => {
+  const fac = await fakeFacilitator();
+  const s = await boot(echo, fac);
+  const info = (await (await fetch(`${s.base}/info`)).json()) as { payment: { payTo: string; amountTinybar: string } };
+  assert.equal(info.payment.payTo, "0.0.99");
+  assert.equal(info.payment.amountTinybar, "1000000");
+  assert.equal(((await (await fetch(`${s.base}/health`)).json()) as { pending: number }).pending, 0);
+  s.close(); fac.close();
+});
