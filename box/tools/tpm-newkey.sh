@@ -4,12 +4,13 @@
 # chip cannot escape the pledge registry.
 #   usage  tpm-newkey.sh <key-dir>
 set -eu
+. "$(dirname "$0")/tpm-common.sh"
 dir="$1"
 mkdir -p "$dir"
 work="$(mktemp -d)"
 trap 'tpm2_flushcontext -t >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
-tpm2_createprimary -C o -c "$work/primary.ctx" >/dev/null
-tpm2_create -C "$work/primary.ctx" -g sha256 -G rsa2048:rsassa:null \
+ensure_primary "$work"
+tpm2_create -C "$PRIMARY_HANDLE" -g sha256 -G rsa2048:rsassa:null \
   -a "fixedtpm|fixedparent|sensitivedataorigin|userwithauth|sign" \
   -u "$dir/rcpt.pub" -r "$dir/rcpt.priv" >/dev/null
 tail -c +3 "$dir/rcpt.pub" | od -An -v -tx1 | tr -d ' \n'
