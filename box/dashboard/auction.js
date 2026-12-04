@@ -22,7 +22,7 @@ function renderStage() {
   if (!st) return;
   draw($("price"), hb2(st.clearingPerToken), { rows: 11, fit: Math.round(fit * 0.62), on: C.amber, off: OFF, label: `${hb2(st.clearingPerToken)} HBAR per token` });
   const roomColor = st.room > 0n ? C.green : C.red;
-  draw($("room"), hbar(st.room, 3), { rows: 11, fit: Math.round(fit * 0.7), on: roomColor, off: OFF, label: `${hbar(st.room, 3)} HBAR of room` });
+  draw($("room"), hbar(st.room, 2), { rows: 11, fit: Math.round(fit * 0.62), on: roomColor, off: OFF, label: `${hbar(st.room, 3)} HBAR of room` });
   document.body.dataset.verdict = st.room > 0n ? "COVERED" : "STALLED";
 
   const cells = 40;
@@ -37,7 +37,7 @@ function renderStage() {
     `The cap is read inside the auction at every bid, so each paid call the box settles raises it for the next bid. Nobody updates it.`;
   const blocksLeft = st.endBlock > st.currentBlock ? st.endBlock - st.currentBlock : 0n;
   $("facts").replaceChildren(
-    el("span", "", `Uniswap continuous clearing auction, official code unmodified, deployed on Hedera testnet. Phase: ${st.phase}; block ${st.currentBlock}, ends at block ${st.endBlock} (${blocksLeft} blocks, about ${Math.round(Number(blocksLeft) * 2 / 3600)} h). Floor ${hb2(st.floorPerToken)} HBAR per token. Raised so far ${hbar(st.currencyRaised)} HBAR. `),
+    el("span", "", `Uniswap continuous clearing auction, official code unmodified, deployed on Hedera testnet. Phase: ${st.phase}; block ${st.currentBlock}, ends at block ${st.endBlock} (${blocksLeft} blocks, about ${Math.round(Number(blocksLeft) * 2 / 3600)} h). Floor ${hb2(st.floorPerToken)} HBAR per token. Raised so far (at the last checkpoint) ${hbar(st.currencyRaised)} HBAR. `),
     addrLink(AUCTION.auction, "auction"), el("span", "", " · "), addrLink(AUCTION.hook, "revenue hook"), el("span", "", ` · named ${AUCTION.ensName}`),
   );
 }
