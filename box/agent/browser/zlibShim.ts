@@ -5,7 +5,7 @@ const ready = new Map<string, Uint8Array>();
 const keyOf = (b: Uint8Array) => Array.from(b.subarray(0, 64)).join(",") + `/${b.length}`;
 
 export async function preload(gzipped: Uint8Array): Promise<void> {
-  const stream = new Blob([gzipped]).stream().pipeThrough(new DecompressionStream("gzip"));
+  const stream = new Blob([gzipped as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip"));
   ready.set(keyOf(gzipped), new Uint8Array(await new Response(stream).arrayBuffer()));
 }
 

@@ -45,7 +45,9 @@ const USDC = "0.0.429274";
 // nemotron-3-super-120b is a reasoning model and spends the seller's whole 4,096-token completion cap on reasoning when given the
 // facts (finish "length", empty answer, measured 2026-12-04 with 4 prompt sizes), so the non-reasoning model is the default.
 const DEFAULT_MODEL = "nvidia/nemotron-3.5-bolt";
-const STATE_DIR = fileURLToPath(new URL("../agent-state/", import.meta.url));
+// LENDER_STATE_DIR lets the agent run from a bundle on another machine (a bundle has no file URL of its own); the topic file
+// in it must be the agent's existing one, or a new topic is created.
+const STATE_DIR = process.env.LENDER_STATE_DIR ?? fileURLToPath(new URL("../agent-state/", import.meta.url));
 
 async function main() {
   const which = process.argv[2];
@@ -58,8 +60,7 @@ async function main() {
   const evm = wallet.account.address;
   const acct = (await (await fetch(`${MIRROR}/api/v1/accounts/${evm}`)).json()) as { account: string };
 
-  const auctionState = JSON.parse(readFileSync(fileURLToPath(new URL("../auction-state.json", import.meta.url)), "utf8")) as { auction?: string };
-  const auctionAddress = process.env.AUCTION_ADDRESS ?? auctionState.auction;
+  const auctionAddress = process.env.AUCTION_ADDRESS ?? (JSON.parse(readFileSync(fileURLToPath(new URL("../auction-state.json", import.meta.url)), "utf8")) as { auction?: string }).auction;
   if (!auctionAddress) throw new Error("no auction in box/auction-state.json: run the auction's open stage first (or set AUCTION_ADDRESS)");
   const cfg: FactsConfig = {
     agent: { name, evmAddress: evm, hederaAccount: acct.account, ensName: `${name}.namegate.eth` },

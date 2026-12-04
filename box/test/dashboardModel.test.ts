@@ -17,7 +17,7 @@ const sigOf = (x: { name: string; inputs: Array<{ type: string }> }) => `${x.nam
 
 test("every selector the pages use belongs to a function of one of the deployed contracts", () => {
   const fns = new Map(ABIS.filter((x) => x.type === "function").map((x) => [toFunctionSelector(sigOf(x)), x.name]));
-  for (const [name, sel] of Object.entries(SELECTORS) as Array<[string, string]>) assert.equal(fns.get(sel), name, `${name} ${sel}`);
+  for (const [name, sel] of Object.entries(SELECTORS) as Array<[string, string]>) assert.equal(fns.get(sel as `0x${string}`), name, `${name} ${sel}`);
 });
 
 test("every error the pages decode is an error of one of the deployed contracts or the CCA's hook wrapper", () => {
