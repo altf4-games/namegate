@@ -1,0 +1,15 @@
+[
+ {"name":"offline limit boundary","old":"if (silentForS > limitS(intervalS))","new":"if (silentForS >= limitS(intervalS))"},
+ {"name":"never offline","old":"if (silentForS > limitS(intervalS))","new":"if (false)"},
+ {"name":"one missed beat flips","old":"export const MISSED_BEATS_BEFORE_OFFLINE = 2;","new":"export const MISSED_BEATS_BEFORE_OFFLINE = 1;"},
+ {"name":"oldest message decides","old":"const lastSeen = Math.max(...consensusS);","new":"const lastSeen = Math.min(...consensusS);"},
+ {"name":"offlineSince is now","old":"offlineSince: lastSeen,","new":"offlineSince: nowS,"},
+ {"name":"empty topic reads online","old":"if (consensusS.length === 0) return { status: \"never-seen\" };","new":"if (consensusS.length === 0) return { status: \"online\", lastSeen: nowS, silentForS: 0 };"},
+ {"name":"outage boundary","old":"if (sorted[i] - sorted[i - 1] > limitS(intervalS))","new":"if (sorted[i] - sorted[i - 1] >= limitS(intervalS))"},
+ {"name":"outage from and to swapped","old":"out.push({ from: sorted[i - 1], to: sorted[i] });","new":"out.push({ from: sorted[i], to: sorted[i - 1] });"},
+ {"name":"outages not sorted","old":"const sorted = [...consensusS].sort((a, b) => a - b);","new":"const sorted = [...consensusS];"},
+ {"name":"http error swallowed","old":"if (!r.ok) throw new Error(`mirror node ${r.status} for topic ${topicId}`);","new":""},
+ {"name":"newest-first dropped","old":"?order=desc&limit=","new":"?order=asc&limit="},
+ {"name":"fraction kept as seconds","old":"const s = Number(consensusTimestamp.split(\".\")[0]);","new":"const s = Math.round(Number(consensusTimestamp));"},
+ {"name":"presence reads more than one","old":"topicTimestamps(mirrorOrigin, topicId, 1)","new":"topicTimestamps(mirrorOrigin, topicId, 100)"}
+]
