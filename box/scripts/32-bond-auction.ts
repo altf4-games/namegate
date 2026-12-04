@@ -1,0 +1,297 @@
+// Runs a Uniswap CCA for the real NameGate bond (NGB) on Hedera testnet, with the mandate hook attached and two lender
+// agents bidding under different mandates. Stages (run `npm run box:auction -- <stage>`):
+//
+//   prepare  deploy the hook, authorise the seller, issue the bond to the seller.        (no CCIP needed)
+//   wait     poll until both agents are authorised by the compliance mirror AND have mandates on the mandate mirror.
+//   open     create the auction with the hook, bind it, authorise it, fund it, notify it.
+//   bids     the four bids: one allowed and one over the price cap, one allowed and one over the exposure cap.
+//   settle   after the auction ends: checkpoint, exit, claim, sweep. Reads every balance back.
+//   revoke   undo the stand-in authorisations (seller, auction) made through the attestation path.
+//
+// STAND-INS, flagged: the seller (the operator account) and the auction contract are authorised on the compliance mirror
+// through its 2-of-3 threshold-attestation path with fabricated nodes, not ENS names (neither is a person). The two
+// AGENTS are authorised the real way: their ENS records, read by NameGate's beacon and carried over CCIP.
+// The CCA factory is the one deployed unmodified during the smoke tests; it has no protocol fee controller.
+
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { encodeAbiParameters, encodeDeployData, keccak256, parseAbi, parseAbiParameters, parseEventLogs, toHex, type Abi } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { getIssuerAccount, getWalletClient, publicClient as hederaPublicRaw } from "../../hedera/src/client.js";
+import { bondErc20Abi } from "../../hedera/src/abi.js";
+import { normalizePrivateKey } from "../../shared/src/normalizePrivateKey.js";
+import { publicClient, report, mirrorRevertData, walletFromEnv } from "../src/chain.js";
+import { withGasPriceRetry } from "../src/gasRetry.js";
+import { auctionAbi, factoryAbi, hookAbi, decodeAuctionRevert, CCA_FACTORY_TESTNET, Q96 } from "../src/auction.js";
+
+const STATE = fileURLToPath(new URL("../auction-state.json", import.meta.url));
+const need = (n: string) => {
+  const v = process.env[n];
+  if (!v) throw new Error(`Missing ${n}`);
+  return v as `0x${string}`;
+};
+const load = (name: string) => JSON.parse(readFileSync(fileURLToPath(new URL(`../out/${name}.sol/${name}.json`, import.meta.url)), "utf-8")) as { abi: Abi; bytecode: { object: `0x${string}` } };
+const state = (): Record<string, string> => (existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : {});
+const save = (patch: Record<string, string>) => writeFileSync(STATE, JSON.stringify({ ...state(), ...patch }, null, 2) + "\n");
+
+// Economics: 5 whole NGB (6 decimals) at a floor of 0.1 HBAR per token. Prices below are tinybar per RAW unit (1e6 raw = 1 token).
+const TOKEN_UNIT = 1_000_000n;
+const SUPPLY_RAW = 5_000_000n;
+const TICK = Q96 / 10n; // 1 tinybar per raw unit would be Q96; the tick is a tenth of that
+const FLOOR = TICK * 100n; // ≈ 10 tinybar per raw unit = 0.1 HBAR per token
+const GAS_BID = 900_000n;
+
+const mirrorAbi = parseAbi([
+  "function isAuthorized(address) view returns (bool)",
+  "function attestationThreshold() view returns (uint256)",
+  "function submitAttestation((bytes32 node, address owner, bool authorized, string kyc, string jurisdiction, string accreditationExpiry, string lockupUntil, uint64 lockupUntilTimestamp, uint64 nameExpiry, uint256 attestedAt) a, bytes[] signatures)",
+]);
+const erc20TransferAbi = parseAbi(["function transfer(address to, uint256 value) returns (bool)"]);
+const mandateAbi = parseAbi(["function mandateOf(address) view returns (bool set, uint256 maxPrice, uint256 maxExposure)"]);
+
+const agents = () => ({
+  a: { label: "lendera", account: privateKeyToAccount(normalizePrivateKey(need("LENDER_A_PRIVATE_KEY"), "LENDER_A_PRIVATE_KEY")) },
+  b: { label: "lenderb", account: privateKeyToAccount(normalizePrivateKey(need("LENDER_B_PRIVATE_KEY"), "LENDER_B_PRIVATE_KEY")) },
+});
+
+/** Authorise (or revoke) an address on the compliance mirror through the threshold-attestation path. */
+async function attest(who: `0x${string}`, tag: string, authorized: boolean) {
+  const mirror = need("MIRROR_ADDRESS");
+  const op = getIssuerAccount();
+  const wallet = getWalletClient();
+  const block = await publicClient.getBlock();
+  const value = {
+    node: keccak256(toHex(`boxbond:${tag}`)),
+    owner: who,
+    authorized,
+    kyc: "verified",
+    jurisdiction: "US",
+    accreditationExpiry: "2027-03-01",
+    lockupUntil: "2026-01-01",
+    lockupUntilTimestamp: 1767225600n,
+    nameExpiry: 1835740800n,
+    attestedAt: block.timestamp,
+  } as const;
+  const threshold = Number(await publicClient.readContract({ address: mirror, abi: mirrorAbi, functionName: "attestationThreshold" }));
+  const keys = [need("ATTESTATION_SIGNER_1_KEY"), need("ATTESTATION_SIGNER_2_KEY"), need("ATTESTATION_SIGNER_3_KEY")].slice(0, threshold);
+  const signed = await Promise.all(
+    keys.map(async (k) => {
+      const acct = privateKeyToAccount(normalizePrivateKey(k, "ATTESTATION_SIGNER_KEY"));
+      const signature = await acct.signTypedData({
+        domain: { name: "NameGateENSComplianceMirror", version: "1", chainId: 296, verifyingContract: mirror },
+        types: {
+          ComplianceAttestation: [
+            { name: "node", type: "bytes32" }, { name: "owner", type: "address" }, { name: "authorized", type: "bool" },
+            { name: "kyc", type: "string" }, { name: "jurisdiction", type: "string" }, { name: "accreditationExpiry", type: "string" },
+            { name: "lockupUntil", type: "string" }, { name: "lockupUntilTimestamp", type: "uint64" }, { name: "nameExpiry", type: "uint64" },
+            { name: "attestedAt", type: "uint256" },
+          ],
+        },
+        primaryType: "ComplianceAttestation",
+        message: value,
+      });
+      return { address: acct.address.toLowerCase(), signature };
+    }),
+  );
+  signed.sort((x, y) => (x.address < y.address ? -1 : 1));
+  const o = await report(`attest ${tag} authorized=${authorized}`, () =>
+    wallet.writeContract({ address: mirror, abi: mirrorAbi, functionName: "submitAttestation", args: [value, signed.map((s) => s.signature)], account: op, chain: undefined, gas: 400_000n }),
+  );
+  if (o.status !== "success") throw new Error("attestation reverted");
+  const now = await publicClient.readContract({ address: mirror, abi: mirrorAbi, functionName: "isAuthorized", args: [who] });
+  if (now !== authorized) throw new Error(`mirror.isAuthorized(${who}) = ${now}, expected ${authorized}`);
+  console.log(`         mirror.isAuthorized(${who}) = ${now} (read back)`);
+}
+
+type Sent = { hash: `0x${string}`; ok: boolean; gas: bigint; revert?: string };
+async function send(label: string, fn: () => Promise<`0x${string}`>): Promise<Sent> {
+  const hash = await withGasPriceRetry(fn);
+  const r = await publicClient.waitForTransactionReceipt({ hash });
+  const out: Sent = { hash, ok: r.status === "success", gas: r.gasUsed };
+  if (!out.ok) {
+    const data = await mirrorRevertData(hash);
+    out.revert = data ? decodeAuctionRevert(data) : "revert data not available";
+  }
+  console.log(`${out.ok ? "OK      " : "REVERTED"} ${label}  gas ${out.gas}${out.revert ? `\n         → ${out.revert}` : ""}\n         tx ${hash}`);
+  return out;
+}
+
+async function prepare() {
+  const op = getIssuerAccount();
+  const wallet = getWalletClient();
+  const bond = need("BOND_ADDRESS");
+  if (!state().hook) {
+    const hookArt = load("MandateValidationHook");
+    const data = encodeDeployData({ abi: hookArt.abi, bytecode: hookArt.bytecode.object, args: [need("MANDATE_MIRROR_ADDRESS"), need("MIRROR_ADDRESS"), TOKEN_UNIT] });
+    const d = await report("deploy MandateValidationHook", () => wallet.sendTransaction({ account: op, chain: undefined, data, gas: 2_000_000n }));
+    if (d.status !== "success") throw new Error("hook deployment reverted");
+    const hook = (await publicClient.getTransactionReceipt({ hash: d.hash })).contractAddress!;
+    save({ hook });
+    console.log(`hook ${hook}`);
+  }
+  await attest(op.address, "seller", true);
+  const balance = (await publicClient.readContract({ address: bond, abi: bondErc20Abi, functionName: "balanceOf", args: [op.address] })) as bigint;
+  if (balance < SUPPLY_RAW) {
+    const supplyBefore = await publicClient.readContract({ address: bond, abi: bondErc20Abi, functionName: "totalSupply" });
+    const o = await report("issue 5 NGB to the seller", () =>
+      wallet.writeContract({ address: bond, abi: bondErc20Abi, functionName: "issue", args: [op.address, SUPPLY_RAW - balance, "0x"], account: op, chain: undefined, gas: 3_600_000n }),
+    );
+    if (o.status !== "success") throw new Error("issue reverted");
+    const supplyAfter = await publicClient.readContract({ address: bond, abi: bondErc20Abi, functionName: "totalSupply" });
+    console.log(`bond supply ${supplyBefore} → ${supplyAfter} raw (read back)`);
+  }
+  console.log(`seller holds ${await publicClient.readContract({ address: bond, abi: bondErc20Abi, functionName: "balanceOf", args: [op.address] })} raw NGB`);
+}
+
+async function ready(): Promise<boolean> {
+  const { a, b } = agents();
+  let ok = true;
+  for (const ag of [a, b]) {
+    const eligible = await publicClient.readContract({ address: need("MIRROR_ADDRESS"), abi: mirrorAbi, functionName: "isAuthorized", args: [ag.account.address] });
+    const [set, maxPrice, maxExposure] = await publicClient.readContract({ address: need("MANDATE_MIRROR_ADDRESS"), abi: mandateAbi, functionName: "mandateOf", args: [ag.account.address] });
+    console.log(`${ag.label} ${ag.account.address}: eligible=${eligible} mandate set=${set} maxPrice=${maxPrice} maxExposure=${maxExposure}`);
+    ok &&= eligible && set;
+  }
+  return ok;
+}
+
+async function waitReady() {
+  const deadline = Date.now() + 40 * 60_000;
+  while (!(await ready())) {
+    if (Date.now() > deadline) throw new Error("agents not ready after 40 minutes");
+    await new Promise((r) => setTimeout(r, 30_000));
+  }
+  console.log("both agents are authorised and have mandates, from ENS over CCIP");
+}
+
+async function open() {
+  const op = getIssuerAccount();
+  const wallet = getWalletClient();
+  const bond = need("BOND_ADDRESS");
+  const hook = state().hook as `0x${string}`;
+  if (!hook) throw new Error("run prepare first");
+  const cur = await publicClient.getBlockNumber();
+  const start = cur + 25n;
+  const end = start + 70n;
+  const steps = encodeAbiParametersPacked(10_000_000n / 70n, 70n);
+  const params = {
+    currency: "0x0000000000000000000000000000000000000000" as `0x${string}`,
+    tokensRecipient: op.address, fundsRecipient: op.address,
+    startBlock: start, endBlock: end, claimBlock: end,
+    tickSpacing: TICK, validationHook: hook, floorPrice: FLOOR, requiredCurrencyRaised: 1n, auctionStepsData: steps,
+  };
+  const config = encodeAbiParameters(
+    parseAbiParameters("(address currency, address tokensRecipient, address fundsRecipient, uint64 startBlock, uint64 endBlock, uint64 claimBlock, uint256 tickSpacing, address validationHook, uint256 floorPrice, uint128 requiredCurrencyRaised, bytes auctionStepsData)"),
+    [params as never],
+  );
+  const salt = keccak256(toHex(`boxbond-auction-${Date.now()}`));
+  const c = await report("factory.create (auction for the real bond, hook attached)", () =>
+    wallet.writeContract({ address: CCA_FACTORY_TESTNET, abi: factoryAbi, functionName: "create", args: [bond, SUPPLY_RAW, config, salt], account: op, chain: undefined, gas: 4_500_000n }),
+  );
+  if (c.status !== "success") throw new Error("create reverted");
+  const receipt = await publicClient.getTransactionReceipt({ hash: c.hash });
+  const ev = parseEventLogs({ abi: factoryAbi, logs: receipt.logs, eventName: "AuctionCreated" })[0];
+  const auction = ev.args.auction as `0x${string}`;
+  save({ auction, startBlock: start.toString(), endBlock: end.toString() });
+  console.log(`auction ${auction}, blocks ${start}..${end}`);
+
+  const bind = await report("hook.bindAuction", () => wallet.writeContract({ address: hook, abi: hookAbi, functionName: "bindAuction", args: [auction], account: op, chain: undefined, gas: 150_000n }));
+  if (bind.status !== "success") throw new Error("bind reverted");
+  await attest(auction, "auction", true);
+  const t = await report("transfer 5 NGB to the auction", () =>
+    wallet.writeContract({ address: bond, abi: erc20TransferAbi, functionName: "transfer", args: [auction, SUPPLY_RAW], account: op, chain: undefined, gas: 2_000_000n }),
+  );
+  if (t.status !== "success") throw new Error("token transfer reverted");
+  const n = await report("auction.onTokensReceived", () => wallet.writeContract({ address: auction, abi: auctionAbi, functionName: "onTokensReceived", account: op, chain: undefined, gas: 300_000n }));
+  if (n.status !== "success") throw new Error("onTokensReceived reverted");
+}
+
+function encodeAbiParametersPacked(mps: bigint, blocks: bigint): `0x${string}` {
+  return `0x${mps.toString(16).padStart(6, "0")}${blocks.toString(16).padStart(10, "0")}` as `0x${string}`;
+}
+
+async function waitForBlock(target: bigint) {
+  while ((await publicClient.getBlockNumber()) < target) await new Promise((r) => setTimeout(r, 2000));
+}
+
+async function bidAs(who: "a" | "b", label: string, priceQ96: bigint, amountTinybar: bigint) {
+  const ag = agents()[who];
+  const wallet = walletFromEnv(who === "a" ? "LENDER_A_PRIVATE_KEY" : "LENDER_B_PRIVATE_KEY");
+  const auction = state().auction as `0x${string}`;
+  return send(`${ag.label}: ${label}`, () =>
+    wallet.client.writeContract({
+      address: auction, abi: auctionAbi, functionName: "submitBid",
+      args: [priceQ96, amountTinybar, ag.account.address, "0x"],
+      value: amountTinybar * 10_000_000_000n, // tinybar to wei for the RPC
+      account: wallet.account, chain: undefined, gas: GAS_BID,
+    }),
+  );
+}
+
+async function bids() {
+  const auction = state().auction as `0x${string}`;
+  const hook = state().hook as `0x${string}`;
+  await waitForBlock(BigInt(state().startBlock!) + 1n);
+  const spentOf = (who: `0x${string}`) => publicClient.readContract({ address: hook, abi: hookAbi, functionName: "spent", args: [who] });
+  const { a, b } = agents();
+  console.log(`caps: lendera ≤ 30 tinybar/raw (0.3 HBAR/token), 3 HBAR total; lenderb ≤ 20 tinybar/raw (0.2 HBAR/token), 1 HBAR total`);
+  const results: Record<string, Sent> = {};
+  // lendera, inside her mandate: 3x floor (30 tinybar/raw), 0.5 HBAR.
+  results.aAllowed = await bidAs("a", "in-mandate bid (max 3x floor, 0.5 HBAR)", FLOOR * 3n, 50_000_000n);
+  // lenderb asks for 3x floor, above his 2x cap.
+  results.bOverPrice = await bidAs("b", "over-price-cap bid (max 3x floor, 0.1 HBAR)", FLOOR * 3n, 10_000_000n);
+  // lendera asks for 3 HBAR when 0.5 is spent and the cap is 3 in total.
+  results.aOverExposure = await bidAs("a", "over-exposure bid (3 HBAR on top of 0.5 spent, cap 3 total)", FLOOR * 3n, 300_000_000n);
+  // lenderb, inside his mandate: 2x floor, 0.3 HBAR.
+  results.bAllowed = await bidAs("b", "in-mandate bid (max 2x floor, 0.3 HBAR)", FLOOR * 2n, 30_000_000n);
+  console.log(`hook exposure: lendera ${await spentOf(a.account.address)}, lenderb ${await spentOf(b.account.address)} tinybar (read back)`);
+  console.log(`auction balance ${await publicClient.getBalance({ address: auction })} wei; clearing price ${await publicClient.readContract({ address: auction, abi: auctionAbi, functionName: "clearingPrice" })}`);
+  save({ bidTxs: JSON.stringify(Object.fromEntries(Object.entries(results).map(([k, v]) => [k, { hash: v.hash, ok: v.ok, revert: v.revert }]))) });
+}
+
+async function settle() {
+  const auction = state().auction as `0x${string}`;
+  const bond = need("BOND_ADDRESS");
+  const op = getIssuerAccount();
+  const wallet = getWalletClient();
+  const end = BigInt(state().endBlock!);
+  await waitForBlock(end + 1n);
+  const cp = await send("checkpoint", () => wallet.writeContract({ address: auction, abi: auctionAbi, functionName: "checkpoint", account: op, chain: undefined, gas: 600_000n }));
+  if (!cp.ok) throw new Error("checkpoint reverted");
+  const clearing = await publicClient.readContract({ address: auction, abi: auctionAbi, functionName: "clearingPrice" });
+  console.log(`final clearing price ${clearing} (floor ${FLOOR}; ${(Number(clearing) / Number(FLOOR)).toFixed(3)}x)`);
+  const count = (await publicClient.readContract({ address: auction, abi: auctionAbi, functionName: "nextBidId" })) as bigint;
+  const { a, b } = agents();
+  const owners: Record<string, "a" | "b"> = {};
+  const logs = await publicClient.getContractEvents({ address: auction, abi: auctionAbi, eventName: "BidSubmitted", fromBlock: BigInt(state().startBlock!) - 5n });
+  for (const l of logs) owners[String(l.args.id)] = (l.args.owner as string).toLowerCase() === a.account.address.toLowerCase() ? "a" : "b";
+  for (let id = 0n; id < count; id++) {
+    const who = owners[String(id)];
+    const w = walletFromEnv(who === "a" ? "LENDER_A_PRIVATE_KEY" : "LENDER_B_PRIVATE_KEY");
+    await send(`exitBid ${id} (${who === "a" ? a.label : b.label})`, () => w.client.writeContract({ address: auction, abi: auctionAbi, functionName: "exitBid", args: [id], account: w.account, chain: undefined, gas: 400_000n }));
+    await send(`claimTokens ${id}`, () => w.client.writeContract({ address: auction, abi: auctionAbi, functionName: "claimTokens", args: [id], account: w.account, chain: undefined, gas: 1_500_000n }));
+  }
+  await send("sweepCurrency", () => wallet.writeContract({ address: auction, abi: auctionAbi, functionName: "sweepCurrency", account: op, chain: undefined, gas: 400_000n }));
+  await send("sweepUnsoldTokens", () => wallet.writeContract({ address: auction, abi: auctionAbi, functionName: "sweepUnsoldTokens", account: op, chain: undefined, gas: 1_500_000n }));
+  const bal = (x: `0x${string}`) => publicClient.readContract({ address: bond, abi: bondErc20Abi, functionName: "balanceOf", args: [x] });
+  console.log(`NGB balances (raw): lendera ${await bal(a.account.address)}, lenderb ${await bal(b.account.address)}, seller ${await bal(op.address)}, auction ${await bal(auction)}`);
+  console.log(`auction HBAR left: ${await publicClient.getBalance({ address: auction })} wei`);
+}
+
+async function revoke() {
+  const op = getIssuerAccount();
+  await attest(op.address, "seller", false);
+  if (state().auction) await attest(state().auction as `0x${string}`, "auction", false);
+}
+
+const stage = process.argv[2];
+const table: Record<string, () => Promise<unknown>> = { prepare, wait: waitReady, ready: async () => void (await ready()), open, bids, settle, revoke };
+if (!table[stage]) {
+  console.error(`Usage: npm run box:auction -- ${Object.keys(table).join("|")}`);
+  process.exit(1);
+}
+void hederaPublicRaw;
+table[stage]().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

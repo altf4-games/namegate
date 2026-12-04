@@ -59,3 +59,21 @@ async function revertReason(hash: `0x${string}`, abi: Abi): Promise<string> {
   }
   return "revert reason not available from the mirror node";
 }
+
+/**
+ * Raw revert data of a mined, reverted transaction from the mirror node, for callers that need to decode nested
+ * errors themselves (the CCA wraps a validation hook's error inside ValidationHookCallFailed). Null when the mirror
+ * node has no data for it.
+ */
+export async function mirrorRevertData(hash: `0x${string}`): Promise<`0x${string}` | null> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const res = await fetch(`${MIRROR_NODE_TESTNET}/contracts/results/${hash}`);
+    if (res.ok) {
+      const body = (await res.json()) as { error_message?: string | null };
+      const data = body.error_message;
+      return data && data.startsWith("0x") ? (data as `0x${string}`) : null;
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return null;
+}

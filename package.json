@@ -75,7 +75,10 @@
     "box:run-chain": "node --import tsx box/scripts/13-run-coupon-chain.ts",
     "box:dry-vault": "node --import tsx box/scripts/14-dry-vault-recovery.ts",
     "box:x402-probe": "node --import tsx box/scripts/20-x402-probe.ts",
-    "box:pay": "node --import tsx box/scripts/21-pay-box.ts"
+    "box:pay": "node --import tsx box/scripts/21-pay-box.ts",
+    "box:deploy-mandate": "node --env-file=.env --import tsx box/scripts/30-deploy-mandate.ts",
+    "box:register-agents": "node --env-file=.env --import tsx box/scripts/31-register-agents.ts",
+    "box:auction": "node --env-file=.env --import tsx box/scripts/32-bond-auction.ts"
   },
   "dependencies": {
     "@hiero-ledger/sdk": "^2.90.1",
