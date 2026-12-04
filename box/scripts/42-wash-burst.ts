@@ -13,7 +13,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AccountId, Hbar, PrivateKey as SdkKey, TransferTransaction } from "@hashgraph/sdk";
+import { AccountId, AccountUpdateTransaction, Hbar, PrivateKey as SdkKey, TransferTransaction } from "@hashgraph/sdk";
 import { PrivateKey } from "@hiero-ledger/sdk";
 import { x402Client } from "@x402/core/client";
 import { wrapFetchWithPayment } from "@x402/fetch";
@@ -54,6 +54,11 @@ async function fundNew(role: string, funderLabel: string, from: { accountId: str
   await tx.getReceipt(client);
   client.close();
   const account = await accountOf(`0x${evm}`);
+  // An account created from an alias is hollow: it has no key on the network until it signs its first transaction, and the
+  // facilitator checks payment signatures against that key. A memo update signed by the new key completes it (no value moves).
+  const own = hederaClient({ network: "testnet", accountId: account, privateKeyHex: `0x${key.toStringRaw()}` });
+  await (await new AccountUpdateTransaction().setAccountId(account).setAccountMemo("").execute(own)).getReceipt(own);
+  own.close();
   console.log(`  ${role}: ${account} funded ${hbar} HBAR by ${funderLabel} (${from.accountId})`);
   return { role, funder: from.accountId, key, evm, account };
 }
