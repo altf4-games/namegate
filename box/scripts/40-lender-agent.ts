@@ -25,7 +25,7 @@ import { CostLedger } from "../service/costs.js";
 import { buyInput } from "../service/inputs.js";
 import { createLedgerTopic, hederaClient } from "../service/hcsHedera.js";
 import { agentSink } from "../agent/sink.js";
-import { DecisionLog } from "../agent/decisionLog.js";
+import { DecisionLog, encodeFacts, MAX_RECORD_BYTES } from "../agent/decisionLog.js";
 import { gatherFacts, payersOf, Recorder, type FactsConfig } from "../agent/facts.js";
 import { buildPrompt, parseDecision } from "../agent/decision.js";
 import { realChainReader } from "../agent/chainReader.js";
@@ -76,7 +76,11 @@ async function main() {
     const f = await gather();
     const json = JSON.stringify(f);
     console.log(`facts for ${name}: ${Buffer.byteLength(json)} bytes, ${(f.sources as unknown[]).length} sources, payers: ${Object.keys((f.revenue as { totalsByPayer: object }).totalsByPayer).join(", ") || "none"}`);
-    console.log(JSON.stringify(f, null, 1).slice(0, 6000));
+    const enc = encodeFacts(json);
+    console.log(`as published: ${enc.encoding}, ${Buffer.byteLength(enc.payload)} bytes (a record may hold ${MAX_RECORD_BYTES})`);
+    mkdirSync(STATE_DIR, { recursive: true });
+    writeFileSync(join(STATE_DIR, `${name}-facts-latest.json`), JSON.stringify(f, null, 1));
+    console.log(`full facts written to box/agent-state/${name}-facts-latest.json`);
     return;
   }
 
