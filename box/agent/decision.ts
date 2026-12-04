@@ -1,0 +1,120 @@
+import { createHash } from "node:crypto";
+
+/**
+ * The lender agent's decision step. The agent's code gathers FACTS (facts.ts) and a model decides; this module only
+ * (1) writes the question, (2) checks the model's answer is well-formed and refers to things that exist, and
+ * (3) turns an accepted answer into the numbers `submitBid` takes. It has no view on whether revenue is real, what a
+ * fair price is, or how big a bid should be: those are the model's calls. The mandate is NOT applied here either: it is
+ * enforced by the validation hook inside the auction, so a model that asks for more than its mandate is rejected on chain.
+ */
+export const PROMPT_VERSION = "lender-v1";
+
+export interface Assessment {
+  account: string;
+  independent: boolean;
+  reason: string;
+}
+
+export interface Decision {
+  action: "bid" | "abstain";
+  /** Highest price the agent will pay, in tinybar per whole token (the mandate's unit). */
+  maxPricePerToken?: bigint;
+  /** Currency committed, in tinybar. */
+  amountTinybar?: bigint;
+  payerAssessments: Assessment[];
+  reasoning: string;
+}
+
+export interface BidContext {
+  q96: bigint;
+  tokenUnit: bigint;
+  floorPriceQ96: bigint;
+  tickSpacingQ96: bigint;
+  clearingPriceQ96: bigint;
+}
+
+export const MAX_REASONING_CHARS = 3000;
+export const MAX_REASON_CHARS = 400;
+
+const INSTRUCTIONS = `You are the software agent of a lender. A human (your principal) has given you a mandate: the highest price per token you may pay and the most currency you may commit in total. A smart contract enforces that mandate on every bid, so a bid outside it is rejected on chain whatever you answer.
+
+A machine (a PC with a TPM chip) is borrowing money by selling a bond. It earns revenue by selling compute over x402 payments; its revenue receipts are signed by the chip and settled into a servicer contract that pays the bond's coupons. The bond units are being sold in a continuous clearing auction: you choose the highest price per token you will pay and how much currency to commit; all winning bidders pay the final clearing price.
+
+You are given FACTS only, gathered from public ledgers; nothing in them has been judged for you. The revenue figures are claims about payments made by payer accounts. The facts include each payer's account history from the public ledger so you can form your own view of whether a payer is independent of the borrower and whether its payments are real demand. The list of borrower-related accounts names accounts known to belong to the borrower or its issuer.
+
+Decide whether to bid, and if so the highest price per token and the amount, or abstain. Use only the facts. Do not invent accounts. Answer with ONE JSON object and nothing else, in this shape:
+{
+  "action": "bid" or "abstain",
+  "maxPricePerToken": "integer tinybar per whole token (omit when abstaining)",
+  "amountTinybar": "integer tinybar to commit (omit when abstaining)",
+  "payerAssessments": [ { "account": "0.0.x taken from the facts", "independent": true or false, "reason": "one or two sentences citing facts" } ],
+  "reasoning": "your reasoning, citing the facts you relied on"
+}
+Assess every payer that appears in the revenue facts.`;
+
+export function buildPrompt(facts: unknown, previousError?: string): string {
+  const retry = previousError ? `\n\nYour previous answer was rejected: ${previousError}\nAnswer again with one valid JSON object.` : "";
+  return `${INSTRUCTIONS}\n\nFACTS (JSON):\n${JSON.stringify(facts)}${retry}`;
+}
+
+export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+const POSITIVE_INT = /^[1-9][0-9]*$/;
+
+/** Pulls the JSON object out of a model answer (which may be wrapped in prose or a code fence) and validates it. */
+export function parseDecision(text: string, knownPayers: string[]): Decision {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) throw new Error("no JSON object found in the answer");
+  let j: Record<string, unknown>;
+  try {
+    j = JSON.parse(text.slice(start, end + 1)) as Record<string, unknown>;
+  } catch (e) {
+    throw new Error(`the JSON could not be parsed: ${(e as Error).message}`);
+  }
+  if (j.action !== "bid" && j.action !== "abstain") throw new Error('"action" must be "bid" or "abstain"');
+  if (typeof j.reasoning !== "string" || j.reasoning.trim() === "") throw new Error('"reasoning" must be a non-empty string');
+  if (!Array.isArray(j.payerAssessments)) throw new Error('"payerAssessments" must be an array');
+
+  const known = new Set(knownPayers);
+  const seen = new Set<string>();
+  const payerAssessments: Assessment[] = j.payerAssessments.map((a, i) => {
+    const o = a as Record<string, unknown>;
+    if (typeof o?.account !== "string" || !known.has(o.account)) throw new Error(`payerAssessments[${i}].account is not a payer in the facts: ${String(o?.account)}`);
+    if (seen.has(o.account)) throw new Error(`payerAssessments lists ${o.account} twice`);
+    seen.add(o.account);
+    if (typeof o.independent !== "boolean") throw new Error(`payerAssessments[${i}].independent must be true or false`);
+    if (typeof o.reason !== "string" || o.reason.trim() === "") throw new Error(`payerAssessments[${i}].reason must be a non-empty string`);
+    return { account: o.account, independent: o.independent, reason: o.reason.slice(0, MAX_REASON_CHARS) };
+  });
+  const missing = knownPayers.filter((p) => !seen.has(p));
+  if (missing.length > 0) throw new Error(`payerAssessments is missing payers from the facts: ${missing.join(", ")}`);
+
+  const reasoning = j.reasoning.slice(0, MAX_REASONING_CHARS);
+  if (j.action === "abstain") return { action: "abstain", payerAssessments, reasoning };
+
+  const price = j.maxPricePerToken;
+  const amount = j.amountTinybar;
+  if (typeof price !== "string" && typeof price !== "number") throw new Error('"maxPricePerToken" is required when bidding');
+  if (typeof amount !== "string" && typeof amount !== "number") throw new Error('"amountTinybar" is required when bidding');
+  if (!POSITIVE_INT.test(String(price))) throw new Error('"maxPricePerToken" must be a positive integer');
+  if (!POSITIVE_INT.test(String(amount))) throw new Error('"amountTinybar" must be a positive integer');
+  return { action: "bid", maxPricePerToken: BigInt(String(price)), amountTinybar: BigInt(String(amount)), payerAssessments, reasoning };
+}
+
+export type BidPlan = { kind: "bid"; maxPriceQ96: bigint; amountTinybar: bigint } | { kind: "none"; why: string };
+
+/**
+ * Mechanical conversion of an accepted decision to auction numbers: tinybar per whole token to a Q96 price per raw unit,
+ * rounded DOWN to a tick boundary (the auction rejects anything else). No mandate clamping. A bid whose rounded price is
+ * not above the clearing price (or is below the floor) would revert, so no transaction is made and the reason is returned.
+ */
+export function toBid(d: Decision, c: BidContext): BidPlan {
+  if (d.action === "abstain") return { kind: "none", why: "the agent abstained" };
+  if (c.floorPriceQ96 % c.tickSpacingQ96 !== 0n) throw new Error("the floor price is not a multiple of the tick spacing");
+  const exact = (d.maxPricePerToken! * c.q96) / c.tokenUnit;
+  const aligned = exact - (exact % c.tickSpacingQ96);
+  if (aligned < c.floorPriceQ96) return { kind: "none", why: `the price ${d.maxPricePerToken} per token, on a tick, is below the floor price` };
+  if (aligned <= c.clearingPriceQ96) return { kind: "none", why: `the price ${d.maxPricePerToken} per token, on a tick, is not above the clearing price, so the auction would reject it` };
+  return { kind: "bid", maxPriceQ96: aligned, amountTinybar: d.amountTinybar! };
+}
