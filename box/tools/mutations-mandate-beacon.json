@@ -1,0 +1,142 @@
+[
+ {
+  "name": "resolver not pinned",
+  "old": "if (r.resolver != expectedResolver) return r;",
+  "new": ""
+ },
+ {
+  "name": "owner not required",
+  "old": "r.valid = r.owner != address(0) && okPrice && okExposure;",
+  "new": "r.valid = okPrice && okExposure;"
+ },
+ {
+  "name": "price parse failure ignored",
+  "old": "r.valid = r.owner != address(0) && okPrice && okExposure;",
+  "new": "r.valid = r.owner != address(0) && okExposure;"
+ },
+ {
+  "name": "exposure parse failure ignored",
+  "old": "r.valid = r.owner != address(0) && okPrice && okExposure;",
+  "new": "r.valid = r.owner != address(0) && okPrice;"
+ },
+ {
+  "name": "invalid mandate still carries caps",
+  "old": "        if (r.valid) {\n            r.maxPrice = price;\n            r.maxExposure = exposure;\n        }",
+  "new": "        r.maxPrice = price;\n        r.maxExposure = exposure;"
+ },
+ {
+  "name": "empty string parses",
+  "old": "if (b.length == 0) return (0, false);",
+  "new": "if (b.length == 0) return (0, true);"
+ },
+ {
+  "name": "non-digits tolerated",
+  "old": "if (c < 0x30 || c > 0x39) return (0, false);",
+  "new": "if (c < 0x30) return (0, false);"
+ },
+ {
+  "name": "digit range off by one low",
+  "old": "if (c < 0x30 || c > 0x39) return (0, false);",
+  "new": "if (c < 0x2f || c > 0x39) return (0, false);"
+ },
+ {
+  "name": "overflow not detected",
+  "old": "if (value > (type(uint256).max - d) / 10) return (0, false);",
+  "new": ""
+ },
+ {
+  "name": "overflow bound off by one",
+  "old": "if (value > (type(uint256).max - d) / 10) return (0, false);",
+  "new": "if (value >= (type(uint256).max - d) / 10) return (0, false);"
+ },
+ {
+  "name": "price and exposure swapped",
+  "old": "r.maxPrice = price;\n            r.maxExposure = exposure;",
+  "new": "r.maxPrice = exposure;\n            r.maxExposure = price;"
+ },
+ {
+  "name": "short fee accepted",
+  "old": "if (msg.value < fee) revert InsufficientFee(fee, msg.value);",
+  "new": ""
+ },
+ {
+  "name": "excess not refunded",
+  "old": "        if (excess > 0) {\n            (bool ok,) = msg.sender.call{value: excess}(\"\");\n            require(ok, \"refund failed\");\n        }",
+  "new": ""
+ },
+ {
+  "name": "whole value forwarded instead of the fee",
+  "old": "router.ccipSend{value: fee}(",
+  "new": "router.ccipSend{value: msg.value}("
+ },
+ {
+  "name": "wrong destination selector",
+  "old": "messageId = router.ccipSend{value: fee}(destinationChainSelector, message);",
+  "new": "messageId = router.ccipSend{value: fee}(destinationChainSelector + 1, message);"
+ },
+ {
+  "name": "out of order not allowed",
+  "old": "allowOutOfOrderExecution: true",
+  "new": "allowOutOfOrderExecution: false"
+ },
+ {
+  "name": "gas limit ignored",
+  "old": "GenericExtraArgsV2({gasLimit: destinationGasLimit,",
+  "new": "GenericExtraArgsV2({gasLimit: 1,"
+ },
+ {
+  "name": "receiver not the configured mirror",
+  "old": "receiver: abi.encode(receiver),",
+  "new": "receiver: abi.encode(address(this)),"
+ },
+ {
+  "name": "timestamp not carried",
+  "old": "r.maxExposure, block.timestamp),",
+  "new": "r.maxExposure, uint256(0)),"
+ },
+ {
+  "name": "node derived without the parent",
+  "old": "return keccak256(abi.encodePacked(parentNode, keccak256(bytes(label))));",
+  "new": "return keccak256(abi.encodePacked(bytes32(0), keccak256(bytes(label))));"
+ },
+ {
+  "name": "empty label allowed",
+  "old": "if (bytes(label).length == 0) revert EmptyLabel();",
+  "new": ""
+ },
+ {
+  "name": "zero gas limit allowed",
+  "old": "if (_destinationGasLimit == 0) revert ZeroGasLimit();",
+  "new": ""
+ },
+ {
+  "name": "zero registry allowed",
+  "old": "if (address(_registry) == address(0) || ",
+  "new": "if ("
+ },
+ {
+  "name": "zero resolver allowed",
+  "old": "|| _expectedResolver == address(0)) {",
+  "new": ") {"
+ },
+ {
+  "name": "zero router allowed",
+  "old": "address(_router) == address(0) || _receiver",
+  "new": "_receiver"
+ },
+ {
+  "name": "zero receiver allowed",
+  "old": "|| _receiver == address(0) || _expectedResolver",
+  "new": "|| _expectedResolver"
+ },
+ {
+  "name": "event reports the wrong validity",
+  "old": "emit MandatePublished(messageId, label, r.owner, r.valid, fee);",
+  "new": "emit MandatePublished(messageId, label, r.owner, !r.valid, fee);"
+ },
+ {
+  "name": "digit range off by one high",
+  "old": "if (c < 0x30 || c > 0x39) return (0, false);",
+  "new": "if (c < 0x30 || c > 0x3a) return (0, false);"
+ }
+]
