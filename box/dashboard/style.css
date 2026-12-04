@@ -77,3 +77,53 @@ body[data-verdict="NOT STARTED"], body[data-verdict="loading"] { --led: #9aa095;
   .paper .line { animation: print .01s steps(1) backwards; animation-delay: calc(var(--n, 0) * 28ms); }
   @keyframes print { from { opacity: 0; } to { opacity: 1; } }
 }
+
+/* ---- shared across pages: the front panel ------------------------------------------------------------------ */
+/* The strip along the top reads like the OptiPlex's own front: a dark bar, small square LEDs, labels in capitals.
+   One channel per question; the page you are on is the lit one. */
+.panel { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 28px; padding: 10px 40px; background: #080a09; border-bottom: 2px solid #2a302d; }
+.panel-brand { display: block; line-height: 0; }
+.channels { list-style: none; display: flex; gap: 4px; margin: 0; padding: 0; flex-wrap: wrap; }
+.channels a { display: flex; align-items: center; gap: 8px; padding: 8px 12px; text-decoration: none; color: #8d938a; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; border: 1px solid transparent; }
+.channels a:hover, .channels a:focus-visible { color: #cfd3cb; border-color: #2a302d; outline: none; }
+.ch-led { width: 8px; height: 8px; background: var(--led-dark); flex: none; }
+.ch-num { color: #5d6158; }
+.channels li.on a { color: #e6e8e1; }
+.channels li.on .ch-led { background: var(--led-amber); }
+body[data-verdict="COVERED"] .channels li.on .ch-led, body[data-verdict="MATURED"] .channels li.on .ch-led { background: var(--led-green); }
+body[data-verdict="STALLED"] .channels li.on .ch-led, body[data-verdict="SWEEP"] .channels li.on .ch-led { background: var(--led-red); }
+.small { font-size: 12px; color: #8d938a; }
+.plain.small a, .foot a { color: #aab0a6; }
+a.tx { color: inherit; }
+
+/* ---- the auction page ------------------------------------------------------------------------------------------ */
+.side { min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+.console { background: #121614; border: 2px solid #2a302d; padding: 22px 22px 24px; }
+.console h2, .tape h2 { margin: 0 0 8px; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: #e6e8e1; }
+.console .hint { margin: 0 0 16px; font-size: 13px; color: #aab0a6; }
+.console form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.console label { display: flex; flex-direction: column; gap: 6px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: #8d938a; }
+.console label:first-child { grid-column: 1 / -1; }
+.console select, .console input { font: 15px var(--mono); color: #e6e8e1; background: #060807; border: 2px solid #2a302d; padding: 9px 10px; border-radius: 0; }
+.console select:focus, .console input:focus { outline: none; border-color: var(--led-amber); }
+.console button { grid-column: 1 / -1; font: 700 14px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #0f1211; background: var(--led-amber); border: 0; padding: 13px; cursor: pointer; }
+.console button:disabled { background: #5d6158; cursor: wait; }
+.caps { margin: 16px 0 10px; font-size: 13px; color: #cfd3cb; }
+.caps p { margin: 0 0 4px; }
+.caps .faint, .tape .faint { color: #7d837a; }
+#answer { margin-top: 8px; }
+.answer-text { margin: 8px 0 0; font-size: 14px; color: #e6e8e1; }
+.tape { background: var(--paper); color: var(--ink); padding: 22px 22px 26px; }
+.tape h2 { color: var(--ink); }
+.bid { padding: 9px 0; border-top: 2px dashed var(--ink-4); }
+.bid-head, .bid-sub { margin: 0; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+.bid-sub { color: var(--ink-3); margin-top: 3px; }
+.bid.out .bid-head b { text-decoration: line-through; text-decoration-thickness: 2px; }
+.tape .led { width: 10px; height: 10px; }
+.tape .faint { color: var(--ink-4); }
+.tape .small { color: var(--ink-3); margin-top: 12px; }
+@media (max-width: 900px) {
+  .panel { padding: 8px 14px; gap: 12px; flex-wrap: wrap; }
+  .channels a { padding: 6px 8px; }
+  .console form { grid-template-columns: 1fr; }
+}

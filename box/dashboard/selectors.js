@@ -19,6 +19,7 @@ export const SELECTORS = {
   "scheduleSeq": "0x0e3e5839", // scheduleSeq()
   "pledgedTo": "0xca1f0c49", // pledgedTo(bytes32)
   "ekVerifiedAt": "0x67345f1d", // ekVerifiedAt(bytes32)
+  "verifyEk": "0x8faa4dd9", // verifyEk(bytes,bytes32,bytes32)
   "submitBid": "0x140fe8ee", // submitBid(uint256,uint128,address,bytes)
   "clearingPrice": "0x32a0f2d7", // clearingPrice()
   "floorPrice": "0x9363c812", // floorPrice()

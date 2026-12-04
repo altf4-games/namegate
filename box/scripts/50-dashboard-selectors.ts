@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { toFunctionSelector } from "viem";
 
 const servicer = ["running()", "reserve()", "target()", "couponDue()", "arrears()", "nextCouponAt()", "couponsDone()", "couponCount()", "period()", "stalled()", "sweep()", "totalCredited()", "totalToDistributor()", "totalToppedUp()", "operatorOwed()", "unaccounted()", "scheduleSeq()"];
-const trust = ["pledgedTo(bytes32)", "ekVerifiedAt(bytes32)"];
+const trust = ["pledgedTo(bytes32)", "ekVerifiedAt(bytes32)", "verifyEk(bytes,bytes32,bytes32)"];
 const auction = ["submitBid(uint256,uint128,address,bytes)", "clearingPrice()", "floorPrice()", "tickSpacing()", "startBlock()", "endBlock()", "currencyRaised()", "nextBidId()", "validationHook()"];
 const hook = ["totalCommitted()", "revenueLimit()", "revenueMultipleBps()", "spent(address)"];
 const mandate = ["mandateOf(address)"];
