@@ -54,3 +54,6 @@ export const MANDATE_INSTANCE_TESTNET = {
   hook: "0xbb1ffd58d4c4a464757e93084cf31ad0238e30f3",
   agents: { lendera: "0x824770AF596121642DB2CAaE4949e731C9f63245", lenderb: "0x60B2b92b2Bb0a74893581Ca3917547110d9EFB0f" },
 } as const;
+
+/** ERC-8004 IdentityRegistry on Hedera testnet (a proxy; `getVersion()` read 2.0.0 on 2026-12-04). The ERC is a draft. */
+export const ERC8004_IDENTITY_REGISTRY_TESTNET = "0x8004A818BFB912233c491871b3d84c89A494BD9e" as const;
