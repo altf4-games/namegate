@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
+import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {Client} from "@chainlink/contracts-ccip/contracts/libraries/Client.sol";
 
 // Test doubles for MandateBeacon and MandateValidationHook. Used ONLY by box/test; never deployed.
@@ -105,5 +106,31 @@ contract FakeEligibility {
 
     function isAuthorized(address a) external view returns (bool) {
         return ok[a];
+    }
+}
+
+/// Stand-in for a compliance-gated security token: like the ATS bond, a transfer reverts unless both the sender and
+/// the receiver are authorised on a control list. Minting is unrestricted so a test can fund the seller.
+contract ControlledToken is ERC20 {
+    FakeEligibility public immutable list;
+
+    error AccountIsBlocked(address account);
+
+    constructor(FakeEligibility _list) ERC20("Controlled Test Bond", "CTB") {
+        list = _list;
+    }
+
+    function decimals() public pure override returns (uint8) {
+        return 6;
+    }
+
+    function mint(address to, uint256 amount) external {
+        _mint(to, amount);
+    }
+
+    function _update(address from, address to, uint256 value) internal override {
+        if (from != address(0) && !list.isAuthorized(from)) revert AccountIsBlocked(from);
+        if (to != address(0) && !list.isAuthorized(to)) revert AccountIsBlocked(to);
+        super._update(from, to, value);
     }
 }
