@@ -14,6 +14,9 @@ import { localTpmSigner } from "./tpmLocal.js";
 import { HcsPublisher, ledgerEvents } from "./hcs.js";
 import { accountIdForEvmAddress, createLedgerTopic, hederaClient, hederaSink } from "./hcsHedera.js";
 import { privateKeyToAccount } from "viem/accounts";
+import { createPricer } from "./pricing.js";
+import { CostLedger } from "./costs.js";
+import { hederaRateSource } from "./rateHedera.js";
 
 const need = (n: string) => {
   const v = process.env[n];
@@ -24,17 +27,26 @@ const need = (n: string) => {
 const dir = need("LEDGER_DIR");
 mkdirSync(dir, { recursive: true });
 const ledger = new Ledger(join(dir, "receipts.ndjson"), join(dir, "batches.ndjson"));
+const costs = new CostLedger(join(dir, "costs.ndjson"));
 const port = Number(process.env.PORT ?? "8402");
 const info: Record<string, unknown> = {
   servicer: process.env.BOND_SERVICER_ADDRESS,
   trust: process.env.TPM_TRUST_ADDRESS,
   publicUrl: process.env.PUBLIC_URL,
 };
+// Priced in US cents and converted with the exchange-rate system contract; PRICE_TINYBAR is only the fallback.
+const fallbackTinybar = BigInt(process.env.PRICE_TINYBAR ?? "1000000");
+const pricer = createPricer({
+  tinycents: BigInt(process.env.PRICE_TINYCENTS ?? "5000000"), // 0.05 US cent per request
+  source: hederaRateSource(process.env.HEDERA_RPC_URL ?? "https://testnet.hashio.io/api"),
+  fallbackTinybar,
+  log: (l) => console.log(l),
+});
 const app = createApp({
   ledger,
   llm: llamaClient(process.env.LLM_URL ?? "http://127.0.0.1:8081"),
   payTo: need("PAY_TO"),
-  priceTinybar: process.env.PRICE_TINYBAR ?? "1000000",
+  priceTinybar: () => pricer.quote(),
   info,
 });
 // Loopback only: the tunnel is the one way in.
@@ -88,7 +100,7 @@ if (process.env.BOX_TREASURY_KEY) {
         if (busy) return;
         busy = true;
         try {
-          await publisher.publishPending(ledgerEvents(ledger, process.env.BOND_SERVICER_ADDRESS));
+          await publisher.publishPending(ledgerEvents(ledger, process.env.BOND_SERVICER_ADDRESS, costs.all()));
         } finally {
           busy = false;
         }

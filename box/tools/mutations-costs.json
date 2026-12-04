@@ -1,0 +1,8 @@
+[
+ {"name":"duplicate payment allowed","old":"if (this.all().some((x) => x.paymentTx === c.paymentTx))","new":"if (false)"},
+ {"name":"spent ignores network","old":"c.network === network && c.asset === asset","new":"c.asset === asset"},
+ {"name":"spent ignores asset","old":"c.network === network && c.asset === asset","new":"c.network === network"},
+ {"name":"spent starts nonzero","old":".reduce((n, c) => n + BigInt(c.amount), 0n)","new":".reduce((n, c) => n + BigInt(c.amount), 1n)"},
+ {"name":"torn line breaks reading","old":"// a torn last line from a crash mid-write","new":"throw new Error('torn');"},
+ {"name":"no newline repair","old":"(existing.length > 0 && !existing.endsWith(\"\\n\") ? \"\\n\" : \"\")","new":"\"\""}
+]

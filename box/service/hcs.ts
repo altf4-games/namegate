@@ -1,4 +1,5 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import type { Cost } from "./costs.js";
 import type { Ledger } from "./receipts.js";
 
 /** HCS accepts up to 1,024 bytes per message; a longer one would be split into chunks a reader has to reassemble. */
@@ -17,10 +18,10 @@ export interface LedgerEvent {
 
 /**
  * The box's revenue ledger as public messages: one per paid request (hashes only, never the prompt or the answer) and
- * one per settled batch with its root, total and the chain transaction. Anyone can recompute a batch's root from the
+ * one per settled batch with its root, total and the chain transaction, and one per input the box paid for. Anyone can recompute a batch's root from the
  * receipt ids and compare it with the root the servicer contract accepted.
  */
-export function ledgerEvents(ledger: Ledger, servicer?: string): LedgerEvent[] {
+export function ledgerEvents(ledger: Ledger, servicer?: string, costs: Cost[] = []): LedgerEvent[] {
   const out: LedgerEvent[] = [];
   for (const { id, receipt: r } of ledger.all()) {
     const key = `rev:${id}`;
@@ -39,6 +40,16 @@ export function ledgerEvents(ledger: Ledger, servicer?: string): LedgerEvent[] {
       message: JSON.stringify({
         v: 1, type: "batch", key, nonce: b.nonce, root: b.root, totalTinybar: b.total.toString(), receipts: b.ids.length,
         settleTx: b.settleTx, ...(servicer ? { servicer } : {}),
+      }),
+    });
+  }
+  for (const c of costs) {
+    const key = `cost:${c.paymentTx}`;
+    out.push({
+      key,
+      message: JSON.stringify({
+        v: 1, type: "cost", key, at: c.ts, counterparty: c.counterparty, payTo: c.payTo, network: c.network, asset: c.asset,
+        amount: c.amount, paymentTx: c.paymentTx, model: c.model, promptSha256: c.promptSha256, outputSha256: c.outputSha256, purpose: c.purpose,
       }),
     });
   }

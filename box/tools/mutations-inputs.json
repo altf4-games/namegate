@@ -1,0 +1,17 @@
+[
+ {"name":"budget check ignores spent","old":"if (spent >= o.allowed.budget)","new":"if (false)"},
+ {"name":"budget used-up boundary off by one","old":"if (spent >= o.allowed.budget)","new":"if (spent > o.allowed.budget)"},
+ {"name":"would-pass-budget boundary off by one","old":"if (spent + price > o.allowed.budget)","new":"if (spent + price >= o.allowed.budget)"},
+ {"name":"would-pass-budget removed","old":"if (spent + price > o.allowed.budget)","new":"if (false)"},
+ {"name":"per-payment cap boundary off by one","old":"if (price > o.allowed.maxPerPayment)","new":"if (price >= o.allowed.maxPerPayment)"},
+ {"name":"per-payment cap removed","old":"if (price > o.allowed.maxPerPayment)","new":"if (false)"},
+ {"name":"asset not pinned","old":"ask.network !== o.allowed.network || ask.asset !== o.allowed.asset","new":"ask.network !== o.allowed.network"},
+ {"name":"network not pinned","old":"ask.network !== o.allowed.network || ask.asset !== o.allowed.asset","new":"ask.asset !== o.allowed.asset"},
+ {"name":"quote status not checked","old":"if (quote.status !== 402)","new":"if (false)"},
+ {"name":"paid status not checked","old":"if (res.status !== 200)","new":"if (false)"},
+ {"name":"unconfirmed receipt accepted","old":"j.success !== true || ","new":""},
+ {"name":"empty tx accepted","old":"|| j.transaction === \"\"","new":""},
+ {"name":"cost recorded with the quoted payTo replaced","old":"payTo: ask.payTo,","new":"payTo: settled.payer,"},
+ {"name":"prompt hash of the output","old":"promptSha256: sha256(o.prompt),","new":"promptSha256: sha256(output),"},
+ {"name":"cost recorded before the answer is checked","old":"o.costs.append(cost);\n  return { output, cost };","new":"return { output, cost };"}
+]
