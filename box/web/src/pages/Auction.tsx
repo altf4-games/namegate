@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Sign, TONE } from "../ui/led";
-import { Ask, Say, Fold, Caveat, Tx, Addr, Loading, Failed } from "../ui/bits";
+import { Ask, Say, Caveat, Loading, Failed } from "../ui/bits";
+import { Page, Paper, PLine, PRule, PH, PFaint, PStamp, PLink, Chart } from "../ui/paper";
 import { shortRefusal } from "../ui/refusal";
 import { useLoad } from "../lib/useLoad";
-import { AUCTION, readAuctionState, readAttempts, readMandate, reasonWords, probeBid, priceToQ96, hbar, istStamp } from "../lib/data";
+import { AUCTION, PAST_AUCTIONS, readAuctionState, readAttempts, readMandate, readPriceHistory, reasonWords, probeBid, priceToQ96, hbar, istTime } from "../lib/data";
 
 const STENCIL = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const TINY = 100_000_000;
@@ -15,10 +16,10 @@ function Wall({ st, overs }: { st: any; overs: any[] }) {
   const maxV = Math.max(limit, committed, ...overs.map((o) => Number(o.reason?.args?.[0] ?? 0))) * 1.12 || 1;
   const x = (v: number) => x0 + (v / maxV) * (x1 - x0);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`committed ${hbar(st.totalCommitted)} HBAR against a limit of ${hbar(st.revenueLimit)} HBAR`}>
+    <Chart min={560}><svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`committed ${hbar(st.totalCommitted)} HBAR against a limit of ${hbar(st.revenueLimit)} HBAR`}>
       <line x1={x0} x2={x1} y1={y} y2={y} stroke={TONE.rust} strokeWidth={2} strokeDasharray="6 5" />
       <rect x={x0} y={y - 16} width={Math.max(0, x(committed) - x0)} height={32} fill={TONE.saffron} filter="url(#spray-s)" />
-      <text x={x0} y={y + 46} className="mono" fontSize={13} fill={TONE.sand}>lent so far {hbar(st.totalCommitted, 3)} HBAR</text>
+      <text x={x0} y={y + 46} className="mono" fontSize={17.6} fill={TONE.sand}>lent so far {hbar(st.totalCommitted, 3)} HBAR</text>
       {overs.slice(0, 4).map((o, i) => {
         const want = Number(o.reason?.args?.[0] ?? 0);
         const yy = y - 44 - i * 14;
@@ -30,51 +31,106 @@ function Wall({ st, overs }: { st: any; overs: any[] }) {
         );
       })}
       <rect x={x(limit) - 6} y={18} width={12} height={150} fill={TONE.sand} filter="url(#spray-s)" />
-      <text x={x(limit) - 16} y={34} textAnchor="end" fontSize={26} fontWeight={850} fill={TONE.sand} fontFamily={STENCIL}>LIMIT {hbar(st.revenueLimit, 2)}</text>
-      <text x={x(limit) - 16} y={54} textAnchor="end" className="mono" fontSize={12.5} fill={TONE.dust}>{Number(st.revenueMultipleBps) / 100}% of the revenue the chip has signed</text>
-      {overs.length > 0 && <text x={Math.min(x1, x(limit) + 18)} y={y - 40} fontSize={18} fontWeight={800} fill={TONE.vermilion} fontFamily={STENCIL}>{overs.length} REFUSED</text>}
-    </svg>
+      <text x={x(limit) - 16} y={34} textAnchor="end" fontSize={29.9} fontWeight={850} fill={TONE.sand} fontFamily={STENCIL}>LIMIT {hbar(st.revenueLimit, 2)}</text>
+      <text x={x(limit) - 16} y={54} textAnchor="end" className="mono" fontSize={16.9} fill={TONE.dust}>{Number(st.revenueMultipleBps) / 100}% of the revenue the chip has signed</text>
+      {overs.length > 0 && <text x={Math.min(x1, x(limit) + 18)} y={y - 40} fontSize={20.7} fontWeight={800} fill={TONE.vermilion} fontFamily={STENCIL}>{overs.length} REFUSED</text>}
+    </svg></Chart>
   );
 }
 
-/** Each attempt at its price, one lane per bidder: lit if the auction took it, a red cross if it bounced and why. */
-function Ladder({ st, attempts }: { st: any; attempts: any[] }) {
-  const names = AUCTION.bidders.map((b: any) => b.name);
-  const W = 1000, laneH = 64, top = 40, H = top + names.length * laneH + 40, x0 = 110, x1 = 980;
-  const prices = attempts.map((a) => Number(a.pricePerToken));
-  const lo = Number(st.floorPerToken) * 0.9, hi = Math.max(...prices, Number(st.clearingPerToken)) * 1.08;
-  const x = (p: number) => x0 + ((p - lo) / Math.max(1, hi - lo)) * (x1 - x0);
-  const maxAmt = Math.max(...attempts.map((a) => Number(a.amount)), 1);
-  const clear = x(Number(st.clearingPerToken));
+/** The clearing price at every checkpoint the auction recorded, the bids it took and the ones it refused, over time;
+ *  underneath, how much of the bond's supply the auction's schedule had released. All read from the auction's own events. */
+function PriceChart({ h, attempts, live }: { h: any; attempts: any[]; live: boolean }) {
+  const W = 1000, H = 420, x0 = 78, x1 = 950, yTop = 34, yBot = 270, bandTop = 336, bandBot = 380;
+  const cps: any[] = h.checkpoints;
+  const bids: any[] = h.bids;
+  const refused = attempts.filter((a) => !a.ok);
+  // Events in the order they happened, evenly spaced: the auction moves in checkpoints and bids, not in wall-clock time.
+  type Ev = { kind: "cp" | "bid" | "out"; atS: number; p: number; o: any };
+  const evs: Ev[] = [
+    ...cps.map((c) => ({ kind: "cp" as const, atS: c.atS, p: Number(c.perToken), o: c })),
+    ...bids.map((b) => ({ kind: "bid" as const, atS: b.atS, p: Number(b.perToken), o: b })),
+    ...refused.map((r) => ({ kind: "out" as const, atS: r.atS, p: Number(r.pricePerToken), o: r })),
+  ].sort((p, q) => p.atS - q.atS || (p.kind === "cp" ? 1 : -1));
+  if (!evs.length) return <p className="text-[13px] text-dust">no checkpoints recorded on this auction</p>;
+  const pMax = Math.max(...evs.map((e) => e.p), 1) * 1.15;
+  const n = evs.length + (live ? 1 : 0);
+  const x = (i: number) => x0 + ((i + 0.5) / n) * (x1 - x0);
+  const y = (p: number) => yBot - (p / pMax) * (yBot - yTop);
+  const yb = (pct: number) => bandBot - (Math.min(100, pct) / 100) * (bandBot - bandTop);
+  const cpIdx = evs.map((e, i) => (e.kind === "cp" ? i : -1)).filter((i) => i >= 0);
+  const end = x(n - 1) + (x1 - x0) / n / 2;
+  const step = cpIdx.length ? cpIdx.map((i, k) => (k ? `H ${x(i)} V ${y(evs[i].p)}` : `M ${x(i)} ${y(evs[i].p)}`)).join(" ") + ` H ${end}` : "";
+  const band = cpIdx.length ? `M ${x(cpIdx[0])} ${bandBot} ` + cpIdx.map((i, k) => `${k ? `H ${x(i)} ` : ""}V ${yb(evs[i].o.releasedPct)}`).join(" ") + ` H ${end} V ${bandBot} Z` : "";
+  const maxAmt = Math.max(...bids.map((b) => Number(b.amount)), 1);
+  const ticks = [0.25, 0.5, 0.75, 1].map((f) => (pMax / 1.15) * f);
+  const last = cpIdx.length ? evs[cpIdx[cpIdx.length - 1]].o : null;
+  const every = Math.max(1, Math.ceil(evs.length / 12));
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="every bid attempt by price">
-      <line x1={clear} x2={clear} y1={top - 18} y2={H - 30} stroke={TONE.sand} strokeWidth={3} />
-      <text x={clear + 8} y={top - 6} fontSize={20} fontWeight={850} fill={TONE.sand} fontFamily={STENCIL}>CLEARING {hbar(st.clearingPerToken, 3)}</text>
-      {names.map((n: string, i: number) => {
-        const y = top + i * laneH + laneH / 2 + 8;
-        return (
-          <g key={n}>
-            <text x={0} y={y + 6} fontSize={22} fontWeight={800} fill={TONE.sand} fontFamily={STENCIL}>{n.toUpperCase()}</text>
-            <line x1={x0} x2={x1} y1={y} y2={y} stroke={TONE.rust} strokeWidth={1} strokeDasharray="2 5" />
-            {attempts.filter((a) => a.name === n).map((a) => {
-              const cx = x(Number(a.pricePerToken));
-              const r = 6 + 14 * Math.sqrt(Number(a.amount) / maxAmt);
-              return a.ok ? (
-                <circle key={a.hash} cx={cx} cy={y} r={r} fill={TONE.saffron} fillOpacity={0.8} filter="url(#spray-s)"><title>{`${hbar(a.pricePerToken, 3)} HBAR/token, ${hbar(a.amount, 3)} HBAR, accepted`}</title></circle>
-              ) : (
-                <g key={a.hash}>
-                  <path d={`M ${cx - 8} ${y - 8} L ${cx + 8} ${y + 8} M ${cx + 8} ${y - 8} L ${cx - 8} ${y + 8}`} stroke={TONE.vermilion} strokeWidth={3.5} filter="url(#spray-s)" />
-                  <title>{`${hbar(a.pricePerToken, 3)} HBAR/token, ${hbar(a.amount, 3)} HBAR: ${reasonWords(a.reason)}`}</title>
-                </g>
-              );
-            })}
+    <Chart>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`clearing price by event: ${cps.length} checkpoints, ${bids.length} bids taken, ${refused.length} refused`}>
+        {ticks.map((p) => (
+          <g key={p}>
+            <line x1={x0} x2={x1} y1={y(p)} y2={y(p)} stroke="#202523" strokeWidth={1} />
+            <text x={x0 - 10} y={y(p) + 4} textAnchor="end" className="mono" fontSize={16.2} fill={TONE.dust}>{hbar(BigInt(Math.round(p)), 2)}</text>
           </g>
-        );
-      })}
-      <text x={x0} y={H - 8} className="mono" fontSize={12} fill={TONE.dust}>{hbar(BigInt(Math.round(lo)), 2)} HBAR per token</text>
-      <text x={x1} y={H - 8} textAnchor="end" className="mono" fontSize={12} fill={TONE.dust}>{hbar(BigInt(Math.round(hi)), 2)}</text>
-    </svg>
+        ))}
+        <text x={x0 - 10} y={yTop - 14} textAnchor="end" className="mono" fontSize={14.9} fill={TONE.dust}>HBAR/token</text>
+        <path d={step} fill="none" stroke={TONE.amber} strokeWidth={4} />
+        {last && <text x={end} y={y(Number(last.perToken)) - 12} textAnchor="end" fontSize={23.0} fontWeight={800} fill={TONE.amber} fontFamily={STENCIL}>{hbar(last.perToken, 3)}</text>}
+        {evs.map((e, i) => {
+          const cx = x(i), cy = y(e.p);
+          if (e.kind === "cp") return <rect key={i} x={cx - 4} y={cy - 4} width={8} height={8} fill={TONE.amber}><title>{`checkpoint ${istTime(e.atS)}: clearing ${hbar(e.o.perToken, 3)} HBAR/token, ${e.o.releasedPct.toFixed(1)}% of supply released`}</title></rect>;
+          if (e.kind === "out") return <g key={i}><path d={`M ${cx - 8} ${cy - 8} l 16 16 M ${cx + 8} ${cy - 8} l -16 16`} stroke={TONE.vermilion} strokeWidth={3.5} /><text x={cx} y={cy - 14} textAnchor="middle" className="mono" fontSize={14.9} fill={TONE.vermilion}>{shortRefusal(e.o.reason).toLowerCase()}</text><title>{`${e.o.name ?? "?"} ${hbar(e.o.pricePerToken, 3)} HBAR/token: ${reasonWords(e.o.reason)}`}</title></g>;
+          const side = 9 + 15 * Math.sqrt(Number(e.o.amount) / maxAmt);
+          return (
+            <g key={i}>
+              <rect x={cx - side / 2} y={cy - side / 2} width={side} height={side} fill={TONE.saffron}><title>{`${e.o.name ?? "?"} bid ${hbar(e.o.perToken, 3)} HBAR/token for ${hbar(e.o.amount, 3)} HBAR`}</title></rect>
+              <text x={cx} y={cy - side / 2 - 6} textAnchor="middle" className="mono" fontSize={16.2} fill={TONE.sand}>{e.o.name ?? "?"}</text>
+            </g>
+          );
+        })}
+        <line x1={x0} x2={x1} y1={yBot} y2={yBot} stroke={TONE.rust} strokeWidth={1.5} />
+        {evs.map((e, i) => (i % every === 0 ? <text key={`t${i}`} x={x(i)} y={yBot + 18} textAnchor="end" transform={`rotate(-35 ${x(i)} ${yBot + 18})`} className="mono" fontSize={14.9} fill={TONE.dust}>{istTime(e.atS).replace(" IST", "")}</text> : null))}
+        {live && <text x={x(n - 1)} y={yBot + 18} textAnchor="middle" className="mono" fontSize={14.9} fill={TONE.sand}>now</text>}
+        <path d={band} fill={TONE.saffron} fillOpacity={0.35} />
+        <rect x={x0} y={bandTop} width={x1 - x0} height={bandBot - bandTop} fill="none" stroke="#2a302d" />
+        <text x={x0 - 10} y={bandTop + 14} textAnchor="end" className="mono" fontSize={14.9} fill={TONE.dust}>supply</text>
+        <text x={x0 - 10} y={bandTop + 28} textAnchor="end" className="mono" fontSize={14.9} fill={TONE.dust}>released</text>
+        {last && <text x={x1 - 6} y={bandTop + 16} textAnchor="end" className="mono" fontSize={16.2} fill={TONE.sand}>{last.releasedPct.toFixed(1)}%</text>}
+        <text x={x1} y={H - 8} textAnchor="end" className="mono" fontSize={14.9} fill={TONE.dust}>events in order, times IST; spacing is by event, not to time scale</text>
+      </svg>
+    </Chart>
   );
+}
+
+const RUNS: { label: string; address: string }[] = [...PAST_AUCTIONS.slice(0, -1).map((a: string, i: number) => ({ label: `run ${i + 1}`, address: a })), { label: "standing", address: AUCTION.auction }];
+
+function PriceHistory({ live }: { live: boolean }) {
+  const [run, setRun] = useState(RUNS.length - 1);
+  const addr = RUNS[run].address;
+  return (
+    <section className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-[12px] uppercase tracking-[0.14em] text-dust">the clearing price, checkpoint by checkpoint</span>
+        <div className="flex flex-wrap gap-1" role="tablist" aria-label="which auction">
+          {RUNS.map((r, i) => (
+            <button key={r.address} type="button" role="tab" aria-selected={i === run} onClick={() => setRun(i)} className={`border px-2 py-[2px] text-[12px] font-bold uppercase ${i === run ? "border-amber bg-amber text-night" : "border-umber text-dust hover:text-sand"}`}>{r.label}</button>
+          ))}
+        </div>
+      </div>
+      <HistoryBody key={addr} addr={addr} live={live && addr === AUCTION.auction} />
+      <p className="flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-dust"><span><span className="text-amber">━</span> clearing price</span><span><span className="text-saffron">■</span> bid taken (size = amount)</span><span><span className="text-vermilion">✕</span> bid refused</span><span>runs 1 to 5 are earlier auctions of the same bond</span></p>
+    </section>
+  );
+}
+
+function HistoryBody({ addr, live }: { addr: string; live: boolean }) {
+  const cfg = { ...AUCTION, auction: addr };
+  const hist = useLoad(() => Promise.all([readPriceHistory(fetch, cfg), readAttempts(fetch, cfg, 2)]), live ? 30000 : 0);
+  if (!hist.data) return hist.error ? <Failed what="the auction's checkpoints" error={hist.error} /> : <Loading what="the auction's checkpoints" />;
+  const [h, attempts] = hist.data as [any, any[]];
+  return <PriceChart h={h} attempts={attempts} live={live} />;
 }
 
 function TryBid({ st }: { st: any }) {
@@ -111,7 +167,7 @@ function TryBid({ st }: { st: any }) {
     }
   };
   return (
-    <section className="grid gap-6 border border-umber bg-soot p-5 lg:grid-cols-[1fr_1fr]">
+    <section className="grid gap-6 border border-umber bg-soot p-4 sm:p-5 xl:grid-cols-[1fr_1fr]">
       <div className="flex flex-col gap-4">
         <Sign text="TRY A BID" tone="sand" className="h-[40px]" />
         <p className="text-[13px] text-dust">The mirror node simulates the call from the bidder's own address. No key, no money.</p>
@@ -154,48 +210,56 @@ export function AuctionPage() {
   if (!s) return st.error ? <Failed what="the auction" error={st.error} /> : <Loading what="the auction" />;
   const overs = attempts.filter((a) => !a.ok && a.reason?.name === "AboveRevenueLimit");
   const accepted = attempts.filter((a) => a.ok).length;
-  return (
-    <div className="flex flex-col gap-9">
-      <section className="grid gap-6 lg:grid-cols-[1.3fr_1fr] lg:items-end">
-        <div className="flex flex-col gap-3">
-          <Ask>Who lends, and at what price?</Ask>
-          <div className="flex items-end gap-4">
-            <Sign text={hbar(s.clearingPerToken, 2)} tone="amber" className="h-[17vh] min-h-[90px]" />
-            <span className="pb-3 text-[13px] uppercase leading-tight tracking-[0.14em] text-dust">HBAR per<br />bond token</span>
-          </div>
-        </div>
-        <div className="flex flex-col gap-1 font-mono text-[14px] lg:items-end lg:text-right">
-          <span className="text-[12px] uppercase tracking-[0.14em] text-dust">Uniswap continuous clearing auction · {s.phase}</span>
-          <span><b className="text-saffron">{accepted}</b> bids in · <b className="text-vermilion">{attempts.length - accepted}</b> bounced</span>
-          <span>floor {hbar(s.floorPerToken, 2)} · raised {hbar(s.currencyRaised, 3)} HBAR</span>
+  const stage = (
+    <>
+      <section className="flex flex-col gap-3">
+        <Ask>Who lends, and at what price?</Ask>
+        <div className="flex flex-wrap items-end gap-4">
+          <Sign text={hbar(s.clearingPerToken, 2)} tone="amber" className="h-[15vh] min-h-[70px]" />
+          <span className="pb-2 text-[12px] uppercase leading-tight tracking-[0.14em] text-dust">HBAR per<br />bond token</span>
         </div>
       </section>
-
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="how a bid is checked">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2" aria-label="how a bid is checked">
         {["BID", "UNISWAP CCA", "HOOK", "CHIP-SIGNED REVENUE"].map((w, i, all) => (
-          <span key={w} className="flex items-center gap-4">
-            <Sign text={w} tone={i === 2 ? "saffron" : "sand"} className="h-[34px]" />
-            {i < all.length - 1 && <span className="font-mono text-[22px] text-dust">→</span>}
+          <span key={w} className="flex items-center gap-3">
+            <Sign text={w} tone={i === 2 ? "saffron" : "sand"} rows={7} className="h-[22px]" />
+            {i < all.length - 1 && <span className="text-[18px] text-dust">→</span>}
           </span>
         ))}
       </div>
       <Say>The auction is Uniswap's code, unmodified. The hook inside it caps everything lent at what the box's chip has signed and the servicer has credited, read at every bid. Each paid call the box settles makes room for the next lender.</Say>
-
-      <Wall st={s} overs={overs} />
-      {at.data ? <Ladder st={s} attempts={attempts} /> : at.error ? <Failed what="bid attempts" error={at.error} /> : <Loading what="bid attempts" />}
-
+      <PriceHistory live={s.phase === "open"} />
+      <section className="flex flex-col gap-2">
+        <span className="text-[12px] uppercase tracking-[0.14em] text-dust">everything lent, by everyone, against the box's revenue</span>
+        <Wall st={s} overs={overs} />
+      </section>
       <TryBid st={s} />
-
       <Caveat>Uniswap is not deployed on Hedera, so I deployed the official auction code myself, with a zero-fee fee controller as a stand-in. The rival bidder is mine and authorised by the faster attestation path.</Caveat>
-
-      <Fold title="Every attempt, with its reason">
-        <ul className="grid gap-1">
-          {attempts.slice(0, 40).map((a) => (
-            <li key={a.hash}><span className={a.ok ? "text-saffron" : "text-vermilion"}>{a.ok ? "IN " : `${shortRefusal(a.reason)} `}</span>· {a.name ?? a.owner.slice(0, 10)} · {hbar(a.pricePerToken, 3)} HBAR/token · {hbar(a.amount, 3)} HBAR · {istStamp(a.atS)} · <Tx hash={a.hash} /></li>
-          ))}
-        </ul>
-        <p className="mt-2">auction <Addr id={AUCTION.auction} /> · revenue hook <Addr id={AUCTION.hook} /> · ENS name {AUCTION.ensName}</p>
-      </Fold>
-    </div>
+    </>
   );
+  const paper = (
+    <Paper slot={`auction ${s.phase} · block ${String(s.currentBlock)}`} led={s.phase === "open" ? "green" : "amber"} title="Auction receipt" sub={<>Uniswap CCA <PLink addr={AUCTION.auction}>{AUCTION.auction.slice(0, 10)}…</PLink> · {AUCTION.ensName}</>}>
+      <PRule />
+      <PH>Now</PH>
+      <PLine k="clearing price" v={`${hbar(s.clearingPerToken, 3)} /token`} cls="text-[17px] font-extrabold" />
+      <PLine k="floor" v={hbar(s.floorPerToken, 3)} />
+      <PLine k="tick" v={hbar(s.tickPerToken, 3)} />
+      <PLine k="raised (last checkpoint)" v={hbar(s.currencyRaised, 3)} />
+      <PLine k="ends at block" v={`${String(s.endBlock)} (${Math.round(Number(s.endBlock > s.currentBlock ? s.endBlock - s.currentBlock : 0n) * 2 / 3600)} h)`} />
+      <PRule />
+      <PH>The revenue hook</PH>
+      <PLine k="limit" v={`${Number(s.revenueMultipleBps) / 100}% of signed revenue`} />
+      <PLine k="revenue limit" v={hbar(s.revenueLimit, 3)} />
+      <PLine k="committed" v={hbar(s.totalCommitted, 3)} />
+      <PLine k="room left" v={s.room > 0n ? hbar(s.room, 3) : <PStamp>FULL</PStamp>} />
+      <PLine k="hook" v={<PLink addr={AUCTION.hook}>{AUCTION.hook.slice(0, 10)}…</PLink>} />
+      <PRule />
+      <PH>Every attempt · {accepted} in · {attempts.length - accepted} out</PH>
+      {attempts.slice(0, 24).map((a) => (
+        <PLine key={a.hash} k={<>{a.name ?? a.owner.slice(0, 8)} {hbar(a.pricePerToken, 3)}×{hbar(a.amount, 2)} <PLink tx={a.hash} /></>} v={a.ok ? "IN" : <PStamp>{shortRefusal(a.reason)}</PStamp>} />
+      ))}
+      <PFaint>Price per token × HBAR committed. A refused bid never becomes an event; it is a failed call the mirror node still lists with its reason.</PFaint>
+    </Paper>
+  );
+  return <Page stage={stage} paper={paper} />;
 }

@@ -2,10 +2,10 @@
 // re-exports them for the app and adds the one thing that asks the box itself: its live price quote.
 export { CONFIG, readChain, readTopic, deriveView, istTime, istStamp, clock, hbar, shortId } from "../../../dashboard/model.js";
 export { readSchedule } from "../../../dashboard/scheduleModel.js";
-export { AUCTION, readAuctionState, readAttempts, readMandate, reasonWords } from "../../../dashboard/auctionModel.js";
+export { AUCTION, readAuctionState, readAttempts, readMandate, reasonWords, readPriceHistory } from "../../../dashboard/auctionModel.js";
 export { readCertificate } from "../../../dashboard/certModel.js";
 export { readChipCalls, chainOf, STEPS } from "../../../dashboard/chipModel.js";
-export { readMandates, readMandateRefusals, ENS } from "../../../dashboard/mandateModel.js";
+export { readMandates, readMandateRefusals, ENS, PAST_AUCTIONS } from "../../../dashboard/mandateModel.js";
 export { probeBid, priceToQ96 } from "../../../dashboard/probe.js";
 export { replayTopic, preload, decodeFacts } from "../../../dashboard/replay.js";
 import { CONFIG } from "../../../dashboard/model.js";
