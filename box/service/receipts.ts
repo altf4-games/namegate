@@ -139,6 +139,13 @@ export class Ledger {
     return { ids, total: pending.reduce((n, p) => n + BigInt(p.receipt.amountTinybar), 0n), root: merkleRoot(ids) };
   }
 
+  /** Every batch committed so far, oldest first (for publishing the ledger to HCS). */
+  batches(): CommittedBatch[] {
+    return readLines<{ nonce: number; root: Hex; total: string; ids: Hex[]; settleTx: string }>(this.batchesPath).map((b) => ({
+      nonce: b.nonce, root: b.root, total: BigInt(b.total), ids: b.ids, settleTx: b.settleTx,
+    }));
+  }
+
   commitBatch(b: CommittedBatch): void {
     appendLine(this.batchesPath, { nonce: b.nonce, root: b.root, total: b.total.toString(), ids: b.ids, settleTx: b.settleTx });
     for (const id of b.ids) this.batched.add(id);

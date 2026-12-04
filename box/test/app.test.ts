@@ -151,3 +151,12 @@ test("/info announces the price and recipient; /health reports pending receipts"
   assert.equal(((await (await fetch(`${s.base}/health`)).json()) as { pending: number }).pending, 0);
   s.close(); fac.close();
 });
+
+test("/ sends a browser to /info instead of a bare 404", async () => {
+  const fac = await fakeFacilitator();
+  const s = await boot(echo, fac);
+  const res = await fetch(`${s.base}/`, { redirect: "manual" });
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get("location"), "/info");
+  s.close(); fac.close();
+});

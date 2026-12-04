@@ -65,6 +65,7 @@ export function createApp(cfg: AppConfig): Express {
   app.disable("x-powered-by");
   app.use(express.json({ limit: "8kb" }));
 
+  app.get("/", (_req, res) => res.redirect(302, "/info"));
   app.get("/health", (_req, res) => res.json({ ok: true, inFlight, pending: cfg.ledger.pending().length }));
   app.get("/info", (_req, res) =>
     res.json({

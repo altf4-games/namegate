@@ -1,0 +1,16 @@
+[
+ {"name":"events posted without a posted check","old":"if (this.posted.has(e.key)) continue;","new":""},
+ {"name":"keeps going after a failure","old":"        this.log(`hcs publish stopped at ${e.key}: ${(err as Error).message}`);\n        return n;","new":"        this.log(`hcs publish stopped at ${e.key}: ${(err as Error).message}`);\n        continue;"},
+ {"name":"posted marker not remembered in memory","old":"        this.posted.add(e.key);\n        n++;","new":"        n++;"},
+ {"name":"posted marker not written to disk","old":"        appendFileSync(this.postedPath, (needsBreak ? \"\\n\" : \"\") + JSON.stringify({ key: e.key, sequence }) + \"\\n\");\n","new":""},
+ {"name":"torn-line newline repair dropped","old":"(needsBreak ? \"\\n\" : \"\") + JSON.stringify({ key: e.key, sequence })","new":"JSON.stringify({ key: e.key, sequence })"},
+ {"name":"size limit not enforced","old":"if (Buffer.byteLength(e.message) > HCS_MESSAGE_LIMIT) throw new Error(`message ${e.key} is over the ${HCS_MESSAGE_LIMIT}-byte HCS limit`);","new":""},
+ {"name":"size limit raised","old":"export const HCS_MESSAGE_LIMIT = 1024;","new":"export const HCS_MESSAGE_LIMIT = 4096;"},
+ {"name":"heartbeat tracked as an event","old":"    await this.sink.submit(message);\n  }","new":"    await this.sink.submit(message);\n    this.posted.add(message);\n  }"},
+ {"name":"revenue event loses the payment tx","old":"paymentTx: r.txId, ","new":""},
+ {"name":"revenue event leaks nothing but hashes (prompt hash dropped)","old":"promptSha256: r.promptSha256, outputSha256: r.outputSha256,","new":"outputSha256: r.outputSha256,"},
+ {"name":"batch event loses its root","old":"nonce: b.nonce, root: b.root, totalTinybar","new":"nonce: b.nonce, totalTinybar"},
+ {"name":"batch event total wrong","old":"totalTinybar: b.total.toString()","new":"totalTinybar: String(b.ids.length)"},
+ {"name":"batch event loses the settle tx","old":"settleTx: b.settleTx, ...(servicer","new":"...(servicer"},
+ {"name":"torn-line tolerance removed","old":"        try {\n          this.posted.add((JSON.parse(line) as { key: string }).key);\n        } catch {\n          // a torn last line from a crash mid-write\n        }","new":"        this.posted.add((JSON.parse(line) as { key: string }).key);"}
+]

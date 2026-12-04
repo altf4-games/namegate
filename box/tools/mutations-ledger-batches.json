@@ -1,0 +1,4 @@
+[
+ {"name":"batches() drops the nonce","old":"nonce: b.nonce, root: b.root, total: BigInt(b.total), ids: b.ids, settleTx: b.settleTx,","new":"nonce: 0, root: b.root, total: BigInt(b.total), ids: b.ids, settleTx: b.settleTx,"},
+ {"name":"batches() total parsed wrong","old":"total: BigInt(b.total), ids: b.ids, settleTx: b.settleTx,\n    }));","new":"total: BigInt(b.ids.length), ids: b.ids, settleTx: b.settleTx,\n    }));"}
+]

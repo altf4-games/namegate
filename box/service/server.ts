@@ -3,7 +3,7 @@
 // PRICE_TINYBAR (default 1000000), PUBLIC_URL (shown in /info), BOND_SERVICER_ADDRESS, TPM_TRUST_ADDRESS.
 // Settling receipts on chain also needs EK_HASH, BOX_TREASURY_KEY (pays the gas), TPM_SCRIPTS_DIR and TPM_KEY_DIR;
 // without BOX_TREASURY_KEY the service still sells and records receipts but settles nothing.
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createApp } from "./app.js";
 import { llamaClient } from "./llm.js";
@@ -11,6 +11,9 @@ import { Ledger } from "./receipts.js";
 import { settleNext } from "./batch.js";
 import { realBatchChain } from "./chainDeps.js";
 import { localTpmSigner } from "./tpmLocal.js";
+import { HcsPublisher, ledgerEvents } from "./hcs.js";
+import { accountIdForEvmAddress, createLedgerTopic, hederaClient, hederaSink } from "./hcsHedera.js";
+import { privateKeyToAccount } from "viem/accounts";
 
 const need = (n: string) => {
   const v = process.env[n];
@@ -22,16 +25,17 @@ const dir = need("LEDGER_DIR");
 mkdirSync(dir, { recursive: true });
 const ledger = new Ledger(join(dir, "receipts.ndjson"), join(dir, "batches.ndjson"));
 const port = Number(process.env.PORT ?? "8402");
+const info: Record<string, unknown> = {
+  servicer: process.env.BOND_SERVICER_ADDRESS,
+  trust: process.env.TPM_TRUST_ADDRESS,
+  publicUrl: process.env.PUBLIC_URL,
+};
 const app = createApp({
   ledger,
   llm: llamaClient(process.env.LLM_URL ?? "http://127.0.0.1:8081"),
   payTo: need("PAY_TO"),
   priceTinybar: process.env.PRICE_TINYBAR ?? "1000000",
-  info: {
-    servicer: process.env.BOND_SERVICER_ADDRESS,
-    trust: process.env.TPM_TRUST_ADDRESS,
-    publicUrl: process.env.PUBLIC_URL,
-  },
+  info,
 });
 // Loopback only: the tunnel is the one way in.
 app.listen(port, "127.0.0.1", () => console.log(`box service on 127.0.0.1:${port}, ${ledger.pending().length} receipts pending`));
@@ -59,4 +63,44 @@ if (process.env.BOX_TREASURY_KEY) {
     }
   }, everyMs);
   console.log(`settling receipts every ${everyMs / 1000}s`);
+}
+
+// The revenue ledger on Hedera Consensus Service: every paid request and every settled batch, published in order, plus a
+// heartbeat that a dashboard reads as "offline since". Needs the treasury key (the topic's only submitter).
+if (process.env.BOX_TREASURY_KEY) {
+  void (async () => {
+    try {
+      const key = process.env.BOX_TREASURY_KEY as string;
+      const mirror = process.env.MIRROR_NODE_ORIGIN ?? "https://testnet.mirrornode.hedera.com";
+      const accountId = process.env.BOX_TREASURY_ACCOUNT ?? (await accountIdForEvmAddress(mirror, privateKeyToAccount(key as `0x${string}`).address));
+      const client = hederaClient({ network: "testnet", accountId, privateKeyHex: key });
+      const topicFile = join(dir, "hcs-topic.txt");
+      let topic = process.env.BOX_HCS_TOPIC ?? (existsSync(topicFile) ? readFileSync(topicFile, "utf8").trim() : "");
+      if (!topic) {
+        topic = await createLedgerTopic(client, key, "Box Bond revenue ledger: paid requests, settled batches, heartbeats");
+        writeFileSync(topicFile, topic + "\n");
+        console.log(`created HCS topic ${topic}`);
+      }
+      info.hcsTopic = topic;
+      const publisher = new HcsPublisher(hederaSink(client, topic), join(dir, "hcs-posted.ndjson"), (l) => console.log(l));
+      let busy = false;
+      const publish = async () => {
+        if (busy) return;
+        busy = true;
+        try {
+          await publisher.publishPending(ledgerEvents(ledger, process.env.BOND_SERVICER_ADDRESS));
+        } finally {
+          busy = false;
+        }
+      };
+      setInterval(() => void publish(), 20_000);
+      setInterval(() => {
+        const batches = ledger.batches();
+        publisher.heartbeat({ pendingReceipts: ledger.pending().length, lastBatchNonce: batches.length ? batches[batches.length - 1].nonce : null }).catch((e) => console.log(`heartbeat failed: ${(e as Error).message}`));
+      }, 300_000);
+      console.log(`publishing the ledger to HCS topic ${topic} as ${accountId}`);
+    } catch (e) {
+      console.log(`HCS publishing is off: ${(e as Error).message}`);
+    }
+  })();
 }
