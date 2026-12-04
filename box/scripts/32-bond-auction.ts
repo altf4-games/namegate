@@ -616,7 +616,9 @@ async function standingRetry() {
   const l = await limitOf();
   console.log(`revenue limit now ${hb(l.limit)}, committed ${hb(l.committed)}, room ${hb(l.limit > l.committed ? l.limit - l.committed : 0n)}; the same bid again: ${hb(over)} (${ist()})`);
   const who = (state().overBidder ?? "b") as "a" | "b";
-  const price = who === "a" ? (FLOOR * 5n) / 2n : FLOOR * 2n;
+  // RETRY_PRICE_TENTHS sets the price in tenths of the floor (30 = 3x): the first retry at 2.5x was refused by the auction
+  // itself, because lendera's own earlier 2.5x bid had lifted the clearing price to 2.5x.
+  const price = process.env.RETRY_PRICE_TENTHS ? (FLOOR * BigInt(process.env.RETRY_PRICE_TENTHS)) / 10n : who === "a" ? (FLOOR * 5n) / 2n : FLOOR * 2n;
   const r = await bidAs(who, `the same bid after the box earned more (${hb(over)})`, price, over);
   save({ standingRetry: JSON.stringify({ hash: r.hash, ok: r.ok, revert: r.revert }) });
   const after = await limitOf();
