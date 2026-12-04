@@ -29,6 +29,8 @@ export const auctionAbi = parseAbi([
   "function onTokensReceived()",
   "function checkpoint() returns ((uint256 clearingPrice, uint256 currencyRaisedAtClearingPriceQ96X7, uint256 cumulativeMpsPerPrice, uint24 cumulativeMps, uint64 prev, uint64 next))",
   "function exitBid(uint256 bidId)",
+  "function exitPartiallyFilledBid(uint256 bidId, uint64 lastFullyFilledCheckpointBlock, uint64 outbidBlock)",
+  "function bids(uint256 bidId) view returns ((uint64 startBlock, uint24 startCumulativeMps, uint64 exitedBlock, uint256 maxPrice, address owner, uint256 amountQ96, uint256 tokensFilled))",
   "function claimTokens(uint256 bidId)",
   "function sweepCurrency()",
   "function sweepUnsoldTokens()",
@@ -39,6 +41,7 @@ export const auctionAbi = parseAbi([
   "function endBlock() view returns (uint64)",
   "function claimBlock() view returns (uint64)",
   "function nextBidId() view returns (uint256)",
+  "event CheckpointUpdated(uint256 blockNumber, uint256 clearingPriceQ96, uint24 cumulativeMps)",
   "event BidSubmitted(uint256 indexed id, address indexed owner, uint256 priceQ96, uint128 amount)",
   "event BidExited(uint256 indexed bidId, address indexed owner, uint256 tokensFilled, uint256 currencyRefunded)",
   "event TokensClaimed(uint256 indexed bidId, address indexed owner, uint256 tokensFilled)",
@@ -81,4 +84,28 @@ export function decodeAuctionRevert(data: Hex): string {
   } catch {
     return `unrecognised revert data ${data}`;
   }
+}
+
+export interface CheckpointPoint {
+  block: bigint;
+  clearingPriceQ96: bigint;
+}
+
+export type ExitPlan = { kind: "full" } | { kind: "partial"; lastFullyFilledBlock: bigint; outbidBlock: bigint };
+
+/**
+ * How a bid is exited once the auction is over, from the checkpoints read off the `CheckpointUpdated` events (oldest first).
+ * A bid above the final clearing price is filled in full by `exitBid`. A bid at or below it is partly filled or outbid and
+ * needs `exitPartiallyFilledBid` with two block hints: the last checkpoint whose clearing price is below the bid's price
+ * (at or after the bid's start block), and, if the bid was outbid before the end, the first checkpoint whose price is
+ * above it (0 when the final clearing price equals the bid's price). Wrong hints revert, so these are exact, not estimates.
+ */
+export function exitPlan(checkpoints: CheckpointPoint[], bid: { maxPrice: bigint; startBlock: bigint }, finalClearingQ96: bigint): ExitPlan {
+  if (bid.maxPrice > finalClearingQ96) return { kind: "full" };
+  const cps = [...checkpoints].sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
+  let lastBelow: CheckpointPoint | undefined;
+  for (const c of cps) if (c.block >= bid.startBlock && c.clearingPriceQ96 < bid.maxPrice) lastBelow = c;
+  if (!lastBelow) throw new Error("no checkpoint below the bid's price at or after its start block: the checkpoint history is incomplete");
+  const outbid = cps.find((c) => c.block > lastBelow!.block && c.clearingPriceQ96 > bid.maxPrice);
+  return { kind: "partial", lastFullyFilledBlock: lastBelow.block, outbidBlock: finalClearingQ96 === bid.maxPrice ? 0n : (outbid?.block ?? 0n) };
 }

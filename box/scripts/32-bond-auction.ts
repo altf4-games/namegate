@@ -29,7 +29,7 @@ import { bondErc20Abi } from "../../hedera/src/abi.js";
 import { normalizePrivateKey } from "../../shared/src/normalizePrivateKey.js";
 import { publicClient, report, mirrorRevertData, walletFromEnv } from "../src/chain.js";
 import { withGasPriceRetry } from "../src/gasRetry.js";
-import { auctionAbi, factoryAbi, hookAbi, decodeAuctionRevert, evenSteps, CCA_FACTORY_TESTNET, Q96 } from "../src/auction.js";
+import { auctionAbi, factoryAbi, hookAbi, decodeAuctionRevert, evenSteps, CCA_FACTORY_TESTNET, Q96, exitPlan } from "../src/auction.js";
 
 const STATE = fileURLToPath(new URL("../auction-state.json", import.meta.url));
 const need = (n: string) => {
@@ -288,11 +288,20 @@ async function settle() {
   const owners: Record<string, "a" | "b"> = {};
   const logs = await publicClient.getContractEvents({ address: auction, abi: auctionAbi, eventName: "BidSubmitted", fromBlock: BigInt(state().startBlock!) - 5n });
   for (const l of logs) owners[String(l.args.id)] = (l.args.owner as string).toLowerCase() === a.account.address.toLowerCase() ? "a" : "b";
+  // Checkpoint history (the exit hints are block numbers taken from it).
+  const cpLogs = await publicClient.getContractEvents({ address: auction, abi: auctionAbi, eventName: "CheckpointUpdated", fromBlock: BigInt(state().startBlock!) - 5n });
+  const points = cpLogs.map((l) => ({ block: l.args.blockNumber as bigint, clearingPriceQ96: l.args.clearingPriceQ96 as bigint }));
   for (let id = 0n; id < count; id++) {
     const who = owners[String(id)];
     const w = walletFromEnv(who === "a" ? "LENDER_A_PRIVATE_KEY" : "LENDER_B_PRIVATE_KEY");
-    await send(`exitBid ${id} (${who === "a" ? a.label : b.label})`, () => w.client.writeContract({ address: auction, abi: auctionAbi, functionName: "exitBid", args: [id], account: w.account, chain: undefined, gas: 400_000n }));
-    await send(`claimTokens ${id}`, () => w.client.writeContract({ address: auction, abi: auctionAbi, functionName: "claimTokens", args: [id], account: w.account, chain: undefined, gas: 1_500_000n }));
+    const bid = (await publicClient.readContract({ address: auction, abi: auctionAbi, functionName: "bids", args: [id] })) as { startBlock: bigint; maxPrice: bigint };
+    const plan = exitPlan(points, { maxPrice: bid.maxPrice, startBlock: bid.startBlock }, clearing as bigint);
+    if (plan.kind === "full") {
+      await send(`exitBid ${id} (${who === "a" ? a.label : b.label})`, () => w.client.writeContract({ address: auction, abi: auctionAbi, functionName: "exitBid", args: [id], account: w.account, chain: undefined, gas: 400_000n }));
+    } else {
+      await send(`exitPartiallyFilledBid ${id} (${who === "a" ? a.label : b.label}) hints lastFullyFilled=${plan.lastFullyFilledBlock} outbid=${plan.outbidBlock}`, () => w.client.writeContract({ address: auction, abi: auctionAbi, functionName: "exitPartiallyFilledBid", args: [id, plan.lastFullyFilledBlock, plan.outbidBlock], account: w.account, chain: undefined, gas: 400_000n }));
+    }
+    await send(`claimTokens ${id}`, () => w.client.writeContract({ address: auction, abi: auctionAbi, functionName: "claimTokens", args: [id], account: w.account, chain: undefined, gas: 500_000n }));
   }
   await send("sweepCurrency", () => wallet.writeContract({ address: auction, abi: auctionAbi, functionName: "sweepCurrency", account: op, chain: undefined, gas: 400_000n }));
   await send("sweepUnsoldTokens", () => wallet.writeContract({ address: auction, abi: auctionAbi, functionName: "sweepUnsoldTokens", account: op, chain: undefined, gas: 1_500_000n }));

@@ -1,0 +1,42 @@
+[
+ {
+  "name": "full exit when equal",
+  "old": "if (bid.maxPrice > finalClearingQ96) return",
+  "new": "if (bid.maxPrice >= finalClearingQ96) return"
+ },
+ {
+  "name": "never full",
+  "old": "if (bid.maxPrice > finalClearingQ96) return { kind: \"full\" };",
+  "new": ""
+ },
+ {
+  "name": "start block ignored",
+  "old": "c.block >= bid.startBlock && c.clearingPriceQ96 < bid.maxPrice",
+  "new": "c.clearingPriceQ96 < bid.maxPrice"
+ },
+ {
+  "name": "at-price counts as below",
+  "old": "c.clearingPriceQ96 < bid.maxPrice) lastBelow = c",
+  "new": "c.clearingPriceQ96 <= bid.maxPrice) lastBelow = c"
+ },
+ {
+  "name": "not sorted",
+  "old": "[...checkpoints].sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0))",
+  "new": "[...checkpoints]"
+ },
+ {
+  "name": "outbid hint always 0",
+  "old": "finalClearingQ96 === bid.maxPrice ? 0n : (outbid?.block ?? 0n)",
+  "new": "0n"
+ },
+ {
+  "name": "missing history guessed",
+  "old": "if (!lastBelow) throw new Error(",
+  "new": "if (!lastBelow) return { kind: \"partial\", lastFullyFilledBlock: 0n, outbidBlock: 0n }; if (false) throw new Error("
+ },
+ {
+  "name": "outbid search from start",
+  "old": "c.block > lastBelow!.block && c.clearingPriceQ96 > bid.maxPrice",
+  "new": "c.clearingPriceQ96 >= bid.maxPrice"
+ }
+]
