@@ -55,6 +55,8 @@ export const EVENTS = {
   "ArrearsSettled": "0xce5ad80322022a341f09f5370af04d2e210413fc9fc6b49cee6dc2949e60ad73", // ArrearsSettled(uint256,uint256)
   "BatchSettled": "0x5e310b3311106532e2dd794f0a9e1c6e38fe7c36ab34d4f6c6ac245f497be743", // BatchSettled(uint256,bytes32,uint256,uint256,uint256,uint256)
   "ToppedUp": "0xa64c2da41decbd538f8629e54c8fa0b7362c9102b691386a0fb6a1797454e9c6", // ToppedUp(address,uint256)
+  "CheckpointUpdated": "0xf1e4b6d7d0d7c5deb6393a39862d66a2f2ecb034f3283a8a597f9bf0c36f76fa", // CheckpointUpdated(uint256,uint256,uint24)
+  "BidSubmitted": "0x650baad5cd8ca09b8f580be220fa04ce2ba905a041f764b6a3fe2c848eb70540", // BidSubmitted(uint256,address,uint256,uint128)
 };
 
 // Error selector to signature.

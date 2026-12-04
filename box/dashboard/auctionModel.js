@@ -1,7 +1,7 @@
 // What the auction page reads, all from the mirror node: the auction's state, the hook's revenue limit, each bidder's mandate,
 // and every attempt to bid, accepted or refused. A refused bid never becomes an event, but it is still a contract call the
 // mirror node lists, with the revert data, so the page can show the bids that bounced and why. No DOM here.
-import { SELECTORS } from "./selectors.js";
+import { SELECTORS, EVENTS } from "./selectors.js";
 import { decodeRevert, q96ToPerToken } from "./probe.js";
 import { succeeded } from "./certModel.js";
 
@@ -120,4 +120,44 @@ export function reasonWords(reason) {
     case "AuctionIsOver": return "the auction is over";
     default: return reason.name;
   }
+}
+
+// ---- price history: the auction's own checkpoints, and the bids it took -------------------------------------------------
+// The mirror node filters logs by topic only inside a timestamp range with both ends (at most a few days wide).
+const HISTORY_SINCE_S = 1796300000; // before any of the project's auctions existed (Fri 4 Dec 2026, 13:43 IST)
+const HISTORY_SPAN_S = 6 * 86_400;
+const tsOf = (t) => Number(String(t).split(".")[0]);
+
+/** CheckpointUpdated and BidSubmitted logs as plain numbers: tinybar per whole token, share of supply released, oldest first. */
+export function priceHistoryOf(checkpointLogs, bidLogs, cfg = AUCTION) {
+  const checkpoints = checkpointLogs.map((l) => {
+    const h = hex(l.data);
+    const mps = wordAt(h, 2);
+    return { atS: tsOf(l.timestamp), block: wordAt(h, 0), priceQ96: wordAt(h, 1), perToken: q96ToPerToken(wordAt(h, 1), cfg.tokenUnit), releasedPct: Number(mps) / 100_000, tx: l.transaction_hash };
+  }).sort((a, b) => a.atS - b.atS);
+  const bids = bidLogs.map((l) => {
+    const h = hex(l.data);
+    const owner = "0x" + hex(l.topics?.[2]).slice(-40);
+    return { id: BigInt("0x" + (hex(l.topics?.[1]) || "0")), owner, name: nameOf(owner, cfg), perToken: q96ToPerToken(wordAt(h, 0), cfg.tokenUnit), amount: wordAt(h, 1), atS: tsOf(l.timestamp), tx: l.transaction_hash };
+  }).sort((a, b) => a.atS - b.atS);
+  return { checkpoints, bids };
+}
+
+async function auctionLogs(fetchFn, cfg, topic0, pages = 5) {
+  const out = [];
+  let url = `${cfg.mirror}/api/v1/contracts/${cfg.auction}/results/logs?order=asc&limit=100&topic0=${topic0}&timestamp=gte:${HISTORY_SINCE_S}&timestamp=lte:${HISTORY_SINCE_S + HISTORY_SPAN_S}`;
+  for (let i = 0; i < pages && url; i++) {
+    const r = await fetchFn(url);
+    if (!r.ok) throw new Error(`mirror logs ${r.status}`);
+    const j = await r.json();
+    out.push(...(j.logs ?? []));
+    url = j.links?.next ? `${cfg.mirror}${j.links.next}` : null;
+  }
+  return out;
+}
+
+/** The clearing price at every checkpoint the auction recorded, and every bid it accepted. */
+export async function readPriceHistory(fetchFn, cfg = AUCTION) {
+  const [cps, bids] = await Promise.all([auctionLogs(fetchFn, cfg, EVENTS.CheckpointUpdated), auctionLogs(fetchFn, cfg, EVENTS.BidSubmitted)]);
+  return priceHistoryOf(cps, bids, cfg);
 }
