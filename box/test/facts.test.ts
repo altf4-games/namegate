@@ -22,6 +22,7 @@ const chain: ChainReader = {
   tinybarPerUsd: async () => "400000000",
   batchEvents: async () => [{ nonce: "1", credited: "10" }],
   bidEvents: async () => [{ id: "0", owner: "0xAAA" }],
+  chip: async (servicer) => ({ trust: "0xTRUST", ekHash: "0xEK", ekVerified: true, ekVerifiedAtS: 100, pledges: [{ bond: servicer, atS: 140 }], pledgedToThisServicer: true, challenges: [], note: "n" }),
 };
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64");
@@ -130,7 +131,7 @@ test("network plumbing accounts and zero transfers do not appear in a payer's tr
 
 test("the facts carry the mandate (on-chain and ENS), the exposure spent, the bond, the auction with its bids, the servicer and batches", async () => {
   const f = (await gatherFacts(CFG, chain, rec(), 5000)) as Record<string, any>;
-  assert.equal(f.schema, "lender-facts-v1");
+  assert.equal(f.schema, "lender-facts-v2");
   assert.equal(f.gatheredAtS, 5000);
   assert.deepEqual(f.mandate.onChainMirror, { set: true, maxPricePerToken: "30", maxExposure: "300" });
   assert.equal(f.mandate.exposureAlreadySpentTinybar, "7"); // the fake returns 7 only for this agent
@@ -143,6 +144,7 @@ test("the facts carry the mandate (on-chain and ENS), the exposure spent, the bo
   assert.equal(f.borrower.servicer.reserve, "5");
   assert.deepEqual(f.borrower.settledBatches, [{ nonce: "1", credited: "10" }]);
   assert.equal(f.exchangeRate.tinybarPerUsd, "400000000");
+  assert.deepEqual([f.borrower.chip.ekVerified, f.borrower.chip.pledgedToThisServicer, f.borrower.chip.pledges[0].bond], [true, true, "0xSERV"]); // the fake echoes the servicer it was asked about
   assert.deepEqual(f.borrower.relatedAccounts.map((r: { role: string; account: string }) => [r.role, r.account]), [
     ["servicer contract", "0.0.300"], ["issuer", "0.0.11"], ["operator", "0.0.12"], ["fee vault", "0.0.13"], ["coupon distributor", "0.0.14"],
   ]);
@@ -155,6 +157,7 @@ test("every query is recorded with the hash of its exact answer", async () => {
   const entry = f.sources.find((s) => s.ref === url)!;
   assert.equal(entry.sha256, createHash("sha256").update(JSON.stringify({ account: "0.0.11" })).digest("hex"));
   assert.ok(f.sources.some((s) => s.ref.startsWith("chain: servicer")));
+  assert.ok(f.sources.some((s) => s.ref === "chain: trust contract record of the chip behind 0xSERV"));
   assert.ok(f.sources.some((s) => s.ref.startsWith("ens: lendera.namegate.eth")));
   // one source per mirror fetch
   assert.equal(f.sources.filter((s) => s.ref.startsWith(M)).length, fetched.length);

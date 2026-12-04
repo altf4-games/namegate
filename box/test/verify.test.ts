@@ -8,7 +8,7 @@ const Q96 = 1n << 96n;
 const TICK = Q96 / 10n;
 const FLOOR = TICK * 100n;
 const facts = {
-  schema: "lender-facts-v1",
+  schema: "lender-facts-v2",
   auction: { q96: Q96.toString(), tokenUnitRaw: "1000000", floorPriceQ96: FLOOR.toString(), tickSpacingQ96: TICK.toString(), clearingPriceQ96: FLOOR.toString() },
   revenue: { totalsByPayer: { "0.0.100": { sumTinybar: "3000" }, "0.0.200": { sumTinybar: "700" } } },
   filler: "z".repeat(5000),
@@ -111,7 +111,7 @@ test("a missing bid time fails rather than passing", async () => {
 test("altered facts, a changed prompt hash, a doctored decision, plan or trusted revenue are each caught", async () => {
   const fresh = async () => { const p = await publish(); return { f: structuredClone(p.recs[0]), d: structuredClone(p.recs[1]), o: p.recs[2], t: later(p.lastTs) }; };
   let x = await fresh();
-  x.f.body.payload = String(x.f.body.payload).replace("lender-facts-v1", "lender-facts-v2");
+  x.f.body.payload = String(x.f.body.payload).replace("lender-facts-v2", "lender-facts-v3");
   assert.ok(failing(verifyCycle({ facts: x.f, decision: x.d, outcome: x.o, bidConsensusTimestamp: x.t })).includes("facts hash matches the facts message"));
   x = await fresh();
   x.d.body.attempts[0].promptSha256 = "0".repeat(64);

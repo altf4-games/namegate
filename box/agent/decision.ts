@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
  * fair price is, or how big a bid should be: those are the model's calls. The mandate is NOT applied here either: it is
  * enforced by the validation hook inside the auction, so a model that asks for more than its mandate is rejected on chain.
  */
-export const PROMPT_VERSION = "lender-v3";
+export const PROMPT_VERSION = "lender-v4";
 
 export interface Assessment {
   account: string;
@@ -40,7 +40,7 @@ const INSTRUCTIONS = `You are the software agent of a lender. A human (your prin
 
 A machine (a PC with a TPM chip) is borrowing money by selling a bond. It earns revenue by selling compute over x402 payments; its revenue receipts are signed by the chip and settled into a servicer contract that pays the bond's coupons. The bond units are being sold in a continuous clearing auction: you choose the highest price per token you will pay and how much currency to commit; all winning bidders pay the final clearing price.
 
-You are given FACTS only, gathered from public ledgers; nothing in them has been judged for you. The revenue figures are claims about payments made by payer accounts. The facts include each payer's account history from the public ledger so you can form your own view of whether a payer is independent of the borrower and whether its payments are real demand. The list of borrower-related accounts names accounts known to belong to the borrower or its issuer.
+You are given FACTS only, gathered from public ledgers; nothing in them has been judged for you. The revenue figures are claims about payments made by payer accounts. The facts include each payer's account history from the public ledger so you can form your own view of whether a payer is independent of the borrower and whether its payments are real demand. The list of borrower-related accounts names accounts known to belong to the borrower or its issuer. The facts under borrower.chip are what the chip's trust contract recorded about the chip that signs the receipts: whether its certificate was verified, whether it is pledged to this bond, and the result of re-running each challenger's credential audit. Weigh them as you see fit.
 
 Decide whether to bid, and if so the highest price per token and the amount, or abstain. Use only the facts. Do not invent accounts. Answer with ONE JSON object and nothing else, in this shape:
 {

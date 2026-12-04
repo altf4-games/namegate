@@ -10,7 +10,7 @@ const TICK = Q96 / 10n;
 const FLOOR = TICK * 100n;
 
 const baseFacts = (over: Record<string, unknown> = {}) => ({
-  schema: "lender-facts-v1",
+  schema: "lender-facts-v2",
   auction: { q96: Q96.toString(), tokenUnitRaw: "1000000", floorPriceQ96: FLOOR.toString(), tickSpacingQ96: TICK.toString(), clearingPriceQ96: FLOOR.toString() },
   revenue: { totalsByPayer: { "0.0.100": { sumTinybar: "3000" }, "0.0.200": { sumTinybar: "700" } } },
   ...over,

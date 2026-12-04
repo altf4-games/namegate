@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { ChipFacts } from "./chip.js";
 
 /**
  * Gathers what a lender agent is shown: raw facts from public ledgers and contracts, each query recorded with the hash of
@@ -31,6 +32,8 @@ export interface ChainReader {
   /** Decoded BatchSettled and BidSubmitted events, oldest first, with their consensus time. */
   batchEvents(servicer: string): Promise<Array<Record<string, string>>>;
   bidEvents(auction: string): Promise<Array<Record<string, string>>>;
+  /** The trust contract's record of the chip behind the servicer's receipts, with the credential audit re-run. */
+  chip(servicer: string): Promise<ChipFacts>;
 }
 
 export interface Source {
@@ -119,6 +122,7 @@ export async function gatherFacts(cfg: FactsConfig, chain: ChainReader, rec: Rec
 
   const batches = rec.note(`chain: BatchSettled events of ${cfg.servicer}`, await chain.batchEvents(cfg.servicer));
   const bids = rec.note(`chain: BidSubmitted events of ${cfg.auction}`, await chain.bidEvents(cfg.auction));
+  const chip = rec.note(`chain: trust contract record of the chip behind ${cfg.servicer}`, await chain.chip(cfg.servicer));
 
   // Borrower-related accounts, from the servicer's own getters, resolved to Hedera account ids by the mirror node.
   const relatedEvm: Array<[string, string]> = [
@@ -226,7 +230,7 @@ export async function gatherFacts(cfg: FactsConfig, chain: ChainReader, rec: Rec
   for (const p of payerIds) payers[p] = await history(p, LIMITS.funderDepth);
 
   return {
-    schema: "lender-facts-v1",
+    schema: "lender-facts-v2",
     gatheredAtS: nowS,
     agent: { ...cfg.agent, hbarBalanceTinybar: String(own.balance?.balance ?? 0), balanceNote: "a bid is paid from this balance, and so is its gas" },
     mandate: {
@@ -238,7 +242,7 @@ export async function gatherFacts(cfg: FactsConfig, chain: ChainReader, rec: Rec
     bond: { address: cfg.bond, ...bond },
     auction: { address: cfg.auction, hook, currentBlock: String(block), ...auction, bidsSoFar: bids },
     exchangeRate: { tinybarPerUsd },
-    borrower: { servicer: { address: cfg.servicer, ...srv }, relatedAccounts: related, settledBatches: batches },
+    borrower: { servicer: { address: cfg.servicer, ...srv }, relatedAccounts: related, settledBatches: batches, chip },
     revenue: { receipts: checked, totalsByPayer: Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, { ...v, sumTinybar: v.sumTinybar.toString() }])) },
     payers,
     sources: rec.sources,

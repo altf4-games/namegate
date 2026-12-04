@@ -1,8 +1,11 @@
 import { decodeEventLog, namehash, parseAbi, type Hex, type PublicClient } from "viem";
 import type { ChainReader } from "./facts.js";
+import { chipFacts } from "./chip.js";
 import { hederaRateSource } from "../service/rateHedera.js";
 
 const servicerAbi = parseAbi([
+  "function trust() view returns (address)",
+  "function ekHash() view returns (bytes32)",
   "function issuer() view returns (address)",
   "function operator() view returns (address)",
   "function vault() view returns (address)",
@@ -22,6 +25,13 @@ const servicerAbi = parseAbi([
   "function totalToDistributor() view returns (uint256)",
   "function target() view returns (uint256)",
   "event BatchSettled(uint256 indexed nonce, bytes32 root, uint256 attested, uint256 credited, uint256 toReserve, uint256 toOperator)",
+]);
+const trustAbi = parseAbi([
+  "event EkVerified(bytes32 indexed ekHash, bytes modulus)",
+  "event Challenged(uint256 indexed id, bytes32 indexed ekHash, bytes32 nameHash, bytes32 commit, address challenger, bytes credential)",
+  "event Bound(uint256 indexed id, bytes32 indexed ekHash, bytes32 nameHash, bytes secret, bytes publicArea)",
+  "event SeedRevealed(uint256 indexed id, bytes seed)",
+  "event Pledged(bytes32 indexed ekHash, address indexed bond)",
 ]);
 const bondAbi = parseAbi([
   "function name() view returns (string)",
@@ -113,5 +123,12 @@ export function realChainReader(d: RealChainDeps): ChainReader {
     tinybarPerUsd: async () => (await hederaRateSource(d.hederaRpcUrl).tinycentsToTinybars(100n * 100_000_000n)).toString(),
     batchEvents: (servicer) => logs(servicer, servicerAbi, "BatchSettled"),
     bidEvents: (auction) => logs(auction, auctionAbi, "BidSubmitted"),
+    async chip(servicer) {
+      const [trust, ekHash] = await Promise.all([r<string>(servicer, servicerAbi, "trust"), r<string>(servicer, servicerAbi, "ekHash")]);
+      const [ekVerified, challenged, bound, seedRevealed, pledged] = await Promise.all(
+        ["EkVerified", "Challenged", "Bound", "SeedRevealed", "Pledged"].map((n) => logs(trust, trustAbi, n)),
+      );
+      return chipFacts({ trust, ekHash, servicer }, { ekVerified, challenged, bound, seedRevealed, pledged });
+    },
   };
 }

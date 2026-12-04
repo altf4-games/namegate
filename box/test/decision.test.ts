@@ -175,3 +175,11 @@ test("the prompt view drops the sources and every raw transaction list, at every
   assert.ok(facts.sources.length === 1 && (facts.payers["0.0.1"] as any).earliestTransactions.length === 1, "the input is not changed");
   assert.ok(!buildPrompt(facts).includes('"sources"'));
 });
+
+test("the chip's trust record reaches the model: it is told where to look and the facts keep borrower.chip", () => {
+  const facts = { sources: [{ ref: "x", sha256: "y" }], borrower: { chip: { ekVerified: true, challenges: [{ id: "0", credentialAudit: "matches" }] } }, payers: {} };
+  const prompt = buildPrompt(facts);
+  assert.ok(prompt.includes("borrower.chip"));
+  assert.ok(prompt.includes('"credentialAudit":"matches"') || prompt.includes('"credentialAudit": "matches"'));
+  assert.ok(!prompt.includes('"ref"')); // sources stay out of the prompt
+});
