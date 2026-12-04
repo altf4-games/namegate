@@ -9,6 +9,7 @@ import { createApp } from "./app.js";
 import { llamaClient } from "./llm.js";
 import { Ledger } from "./receipts.js";
 import { settleNext } from "./batch.js";
+import { SettlementMonitor, lowBalance } from "./settlementMonitor.js";
 import { realBatchChain } from "./chainDeps.js";
 import { localTpmSigner } from "./tpmLocal.js";
 import { HcsPublisher, ledgerEvents } from "./hcs.js";
@@ -70,6 +71,7 @@ const quote = async () => {
     rescue: { discountBps: r.discountBps.toString(), fullPriceTinybar: q.tinybar.toString(), shortfallTinybar: r.shortfall.toString(), secondsToCoupon: r.secondsLeft.toString(), reserveTinybar: st.reserve.toString(), targetTinybar: st.target.toString(), why: r.why, sampledAtS: st.nowS.toString() },
   };
 };
+const settlementMonitor = new SettlementMonitor();
 const app = createApp({
   ledger,
   llm: llamaClient(process.env.LLM_URL ?? "http://127.0.0.1:8081"),
@@ -77,6 +79,7 @@ const app = createApp({
   priceTinybar: quote,
   info,
   rootRedirect: process.env.DASHBOARD_DIR ? "/dashboard/" : undefined,
+  settlement: () => settlementMonitor.snapshot(),
 });
 // The public dashboard (static files; it reads the ledgers itself in the browser). DASHBOARD_DIR is where they were copied to.
 if (process.env.DASHBOARD_DIR) app.use("/dashboard", express.static(process.env.DASHBOARD_DIR, { index: "index.html", maxAge: 0 }));
@@ -98,13 +101,28 @@ if (process.env.BOX_TREASURY_KEY) {
     if (running) return;
     running = true;
     try {
-      await settleNext({ ledger, chain, sign, log: (l) => console.log(l) });
+      settlementMonitor.record(await settleNext({ ledger, chain, sign, log: (l) => console.log(l) }), Math.floor(Date.now() / 1000));
     } catch (e) {
       console.log(`batch job error: ${(e as Error).message}`);
     } finally {
       running = false;
     }
   }, everyMs);
+  // The account that submits settleBatch pays its gas: a gas hold of about 1.6 HBAR for a 900,000-gas call. Below the
+  // threshold the next batch will fail, so say so before it does (default 3 HBAR, two holds).
+  const lowTinybar = BigInt(process.env.LOW_BALANCE_TINYBAR ?? "300000000");
+  const watchBalance = async () => {
+    try {
+      const wei = await chain.submitterBalanceWei!();
+      settlementMonitor.setBalanceWei(wei);
+      const tinybar = BigInt(settlementMonitor.snapshot().submitterBalanceTinybar!);
+      if (lowBalance(tinybar, lowTinybar)) console.log(`WARNING: the account that submits settleBatch holds ${tinybar} tinybar, below ${lowTinybar}; batches will fail when it cannot cover the gas hold`);
+    } catch (e) {
+      console.log(`could not read the submitting account's balance: ${(e as Error).message}`);
+    }
+  };
+  void watchBalance();
+  setInterval(() => void watchBalance(), 60_000);
   console.log(`settling receipts every ${everyMs / 1000}s`);
 }
 
@@ -140,7 +158,7 @@ if (process.env.BOX_TREASURY_KEY) {
         setInterval(() => void publish(), 20_000);
         setInterval(() => {
           const batches = ledger.batches();
-          publisher.heartbeat({ pendingReceipts: ledger.pending().length, lastBatchNonce: batches.length ? batches[batches.length - 1].nonce : null }).catch((e) => console.log(`heartbeat failed: ${(e as Error).message}`));
+          publisher.heartbeat({ pendingReceipts: ledger.pending().length, lastBatchNonce: batches.length ? batches[batches.length - 1].nonce : null, settlement: settlementMonitor.snapshot() }).catch((e) => console.log(`heartbeat failed: ${(e as Error).message}`));
         }, 300_000);
         console.log(`publishing the ledger to HCS topic ${topic} as ${accountId}`);
       }, { attempts: 120, delayMs: 10_000, onFail: (e, n) => console.log(`HCS start-up try ${n} failed (the network may not be up yet): ${e.message}`) });

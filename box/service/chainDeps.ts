@@ -25,6 +25,7 @@ export function realBatchChain(o: { rpcUrl: string; trust: Hex; servicer: Hex; e
   const account = privateKeyToAccount(o.privateKey);
   const wallet = createWalletClient({ account, chain, transport: http() });
   return {
+    submitterBalanceWei: () => pub.getBalance({ address: account.address }),
     nextNonce: () => pub.readContract({ address: o.trust, abi, functionName: "nextNonce", args: [o.ekHash] }),
     batchMessage: (nonce, root, total) => pub.readContract({ address: o.trust, abi, functionName: "batchMessage", args: [o.ekHash, nonce, root, total] }),
     async submit(root, total, signature) {

@@ -152,6 +152,22 @@ test("/info announces the price and recipient; /health reports pending receipts"
   s.close(); fac.close();
 });
 
+test("/health carries the settlement status when the service provides one", async () => {
+  const fac = await fakeFacilitator();
+  const ledger = new Ledger(join(mkdtempSync(join(tmpdir(), "hs-")), "r.ndjson"), join(mkdtempSync(join(tmpdir(), "hs-")), "b.ndjson"));
+  const status = { failedAttempts: 3, lastError: "exceeds the balance", lastSettledAtS: null, submitterBalanceTinybar: "100" };
+  const app = createApp({ ledger, llm: echo, payTo: "0.0.99", priceTinybar: "1000000", facilitatorUrl: fac.url, settlement: () => status, log: () => {} });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  try {
+    const h = (await (await fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/health`)).json()) as { ok: boolean; settlement: unknown };
+    assert.equal(h.ok, true);
+    assert.deepEqual(h.settlement, status);
+  } finally {
+    server.close(); fac.close();
+  }
+});
+
 test("/ sends a browser to /info instead of a bare 404", async () => {
   const fac = await fakeFacilitator();
   const s = await boot(echo, fac);

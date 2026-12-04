@@ -1,0 +1,4 @@
+[
+ {"name":"health drops the settlement status","old":"...(cfg.settlement ? { settlement: cfg.settlement() } : {})","new":""},
+ {"name":"health always reports ok false","old":"res.json({ ok: true, inFlight,","new":"res.json({ ok: false, inFlight,"}
+]

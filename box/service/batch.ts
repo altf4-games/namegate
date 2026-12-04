@@ -3,6 +3,8 @@ import type { Ledger } from "./receipts.js";
 
 /** What the batch job needs from the chain. The contract rebuilds the signed message from these same values. */
 export interface BatchChain {
+  /** What the submitting account holds, in wei as the RPC reports it. */
+  submitterBalanceWei?(): Promise<bigint>;
   nextNonce(): Promise<bigint>;
   batchMessage(nonce: bigint, root: Hex, total: bigint): Promise<Hex>;
   /** Sends `servicer.settleBatch`; `ok` is false when the transaction was mined and reverted. Throws if it could not be sent or confirmed. */

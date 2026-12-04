@@ -1,0 +1,13 @@
+[
+ {"name":"topic reader reads one page only","old":"for (let page = 0; page < pages && url; page++) {","new":"for (let page = 0; page < 1 && url; page++) {"},
+ {"name":"topic reader ignores the page cap","old":"page < pages && url","new":"url"},
+ {"name":"next link not prefixed with the mirror","old":"url = j.links?.next ? `${cfg.mirror}${j.links.next}` : null;","new":"url = j.links?.next ? j.links.next : null;"},
+ {"name":"pages are not appended in order","old":"out.push(...parseMessages(j.messages ?? []));","new":"out.unshift(...parseMessages(j.messages ?? []));"},
+ {"name":"settlement takes the oldest heartbeat","old":"const hb = events.find((e) => e.body?.type === \"heartbeat\");","new":"const hb = [...events].reverse().find((e) => e.body?.type === \"heartbeat\");"},
+ {"name":"settlement ignores the failure count","old":"failedAttempts: hb.body.settlement?.failedAttempts ?? null,","new":"failedAttempts: null,"},
+ {"name":"settlement ignores the error text","old":"lastError: hb.body.settlement?.lastError ?? null,","new":"lastError: null,"},
+ {"name":"settlement ignores the balance","old":"submitterBalanceTinybar: hb.body.settlement?.submitterBalanceTinybar ?? null }","new":"submitterBalanceTinybar: null }"},
+ {"name":"backlog always zero","old":"pendingReceipts: Number(hb.body.pendingReceipts ?? 0),","new":"pendingReceipts: 0,"},
+ {"name":"settlement time is not the heartbeat's","old":"{ at: hb.consensusS, pendingReceipts","new":"{ at: 0, pendingReceipts"},
+ {"name":"settlement shown when there is no heartbeat","old":"const settlement = hb ? {","new":"const settlement = true ? {"}
+]

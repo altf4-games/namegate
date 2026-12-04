@@ -132,6 +132,16 @@ test("a heartbeat carries the time and the backlog and is not tracked", async ()
   assert.equal(p.postedCount(), 0);
 });
 
+test("a heartbeat carries the settlement status when given one, and none when not", async () => {
+  const sink = new Recorder();
+  const p = new HcsPublisher(sink, fresh().posted);
+  const settlement = { failedAttempts: 2, lastError: "boom", lastSettledAtS: 7, submitterBalanceTinybar: "62975804" };
+  await p.heartbeat({ pendingReceipts: 3, lastBatchNonce: 4, settlement });
+  await p.heartbeat({ pendingReceipts: 3, lastBatchNonce: 4 });
+  assert.deepEqual(JSON.parse(sink.messages[0]).settlement, settlement);
+  assert.equal("settlement" in JSON.parse(sink.messages[1]), false);
+});
+
 test("when one entry fails and the next would succeed, the later entry still waits behind the failed one", async () => {
   const { ledger, posted } = fresh();
   for (let i = 1; i <= 3; i++) ledger.append(receipt(i));

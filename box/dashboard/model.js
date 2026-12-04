@@ -48,11 +48,22 @@ export async function readChain(fetchFn, cfg = CONFIG) {
 }
 
 /** Newest messages on the ledger topic, parsed. Messages that are not our JSON are skipped, not guessed at. */
-export async function readTopic(fetchFn, cfg = CONFIG, limit = 100) {
-  const r = await fetchFn(`${cfg.mirror}/api/v1/topics/${cfg.topic}/messages?order=desc&limit=${limit}`);
-  if (!r.ok) throw new Error(`mirror topic ${r.status}`);
+export async function readTopic(fetchFn, cfg = CONFIG, limit = 100, pages = 5) {
   const out = [];
-  for (const m of (await r.json()).messages ?? []) {
+  let url = `${cfg.mirror}/api/v1/topics/${cfg.topic}/messages?order=desc&limit=${limit}`;
+  for (let page = 0; page < pages && url; page++) {
+    const r = await fetchFn(url);
+    if (!r.ok) throw new Error(`mirror topic ${r.status}`);
+    const j = await r.json();
+    out.push(...parseMessages(j.messages ?? []));
+    url = j.links?.next ? `${cfg.mirror}${j.links.next}` : null;
+  }
+  return out;
+}
+
+function parseMessages(messages) {
+  const out = [];
+  for (const m of messages) {
     const consensusS = Number(String(m.consensus_timestamp).split(".")[0]);
     let body = null;
     if (!m.chunk_info || m.chunk_info.total === 1) {
@@ -93,9 +104,13 @@ export function deriveView(chain, events, quote, nowS) {
   const revenue = events.filter((e) => e.body?.type === "revenue").map((e) => ({ at: e.consensusS, payer: String(e.body.payer), amountTinybar: BigInt(e.body.amountTinybar) }));
   const costs = events.filter((e) => e.body?.type === "cost").map((e) => ({ at: e.consensusS, counterparty: String(e.body.counterparty), amount: String(e.body.amount), asset: String(e.body.asset) }));
   const payers = new Set(revenue.map((r) => r.payer));
+  // The newest heartbeat (events are newest first) carries what the box says about its own settling. A heartbeat from before
+  // that field existed has the backlog only.
+  const hb = events.find((e) => e.body?.type === "heartbeat");
+  const settlement = hb ? { at: hb.consensusS, pendingReceipts: Number(hb.body.pendingReceipts ?? 0), failedAttempts: hb.body.settlement?.failedAttempts ?? null, lastError: hb.body.settlement?.lastError ?? null, lastSettledAtS: hb.body.settlement?.lastSettledAtS ?? null, submitterBalanceTinybar: hb.body.settlement?.submitterBalanceTinybar ?? null } : null;
   const secondsToCoupon = chain.running ? Number(chain.nextCouponAt) - nowS : null;
   const shortfall = chain.target > chain.reserve ? chain.target - chain.reserve : 0n;
-  return { verdict, presence, batches, revenue, costs, distinctPayers: payers.size, secondsToCoupon, shortfall, quote: quote ?? null, chain };
+  return { verdict, presence, batches, settlement, revenue, costs, distinctPayers: payers.size, secondsToCoupon, shortfall, quote: quote ?? null, chain };
 }
 
 // ---- formatting (IST only: the project shows every time in IST) -----------------------------------------------

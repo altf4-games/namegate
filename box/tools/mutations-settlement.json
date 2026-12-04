@@ -1,0 +1,16 @@
+[
+ {"name":"a failure does not count","old":"this.failedAttempts += 1;","new":"this.failedAttempts += 0;"},
+ {"name":"a failure keeps the old reason","old":"this.lastError = shortError(o.error);","new":"this.lastError = this.lastError;"},
+ {"name":"a settle does not clear failures","old":"this.failedAttempts = 0;\n      this.lastError = null;\n      this.lastSettledAtS = nowS;","new":"this.lastError = null;\n      this.lastSettledAtS = nowS;"},
+ {"name":"a settle keeps the old reason","old":"this.failedAttempts = 0;\n      this.lastError = null;","new":"this.failedAttempts = 0;"},
+ {"name":"a settle does not stamp the time","old":"this.lastSettledAtS = nowS;","new":"this.lastSettledAtS = this.lastSettledAtS;"},
+ {"name":"idle counts as a failure","old":"} else if (o.status === \"failed\") {","new":"} else {"},
+ {"name":"balance not converted from wei","old":"this.balanceTinybar = wei / WEI_PER_TINYBAR;","new":"this.balanceTinybar = wei;"},
+ {"name":"wrong wei per tinybar","old":"10_000_000_000n","new":"1_000_000_000n"},
+ {"name":"reason not cut to the first line","old":"(message ?? \"\").split(\"\\n\")[0].trim()","new":"(message ?? \"\").trim()"},
+ {"name":"reason not capped","old":"first.slice(0, 160)","new":"first"},
+ {"name":"empty reason not replaced","old":"first ? first.slice(0, 160) : \"unknown error\"","new":"first.slice(0, 160)"},
+ {"name":"low means at or below","old":"balanceTinybar < thresholdTinybar","new":"balanceTinybar <= thresholdTinybar"},
+ {"name":"low is inverted","old":"balanceTinybar < thresholdTinybar","new":"balanceTinybar > thresholdTinybar"},
+ {"name":"snapshot hides the balance","old":"submitterBalanceTinybar: this.balanceTinybar === null ? null : this.balanceTinybar.toString()","new":"submitterBalanceTinybar: null"}
+]

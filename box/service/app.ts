@@ -20,6 +20,8 @@ export interface AppConfig {
   /** Shown by /info so other agents can find the endpoint and the contracts behind it. */
   info?: Record<string, unknown>;
   log?: (line: string) => void;
+  /** The batch job's status, shown by /health so a stall is visible from outside. */
+  settlement?: () => unknown;
   /** Where / sends a browser. Default /info. */
   rootRedirect?: string;
 }
@@ -83,7 +85,7 @@ export function createApp(cfg: AppConfig): Express {
   });
 
   app.get("/", (_req, res) => res.redirect(302, cfg.rootRedirect ?? "/info"));
-  app.get("/health", (_req, res) => res.json({ ok: true, inFlight, pending: cfg.ledger.pending().length }));
+  app.get("/health", (_req, res) => res.json({ ok: true, inFlight, pending: cfg.ledger.pending().length, ...(cfg.settlement ? { settlement: cfg.settlement() } : {}) }));
   app.get("/info", async (_req, res) => {
     const price = await currentPrice();
     res.json({

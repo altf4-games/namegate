@@ -104,6 +104,14 @@ function renderReceipt() {
   add(el("h2", "", "Batches the chip signed"));
   if (v.batches.length === 0) add(el("p", "line faint", "none in the latest messages"));
   v.batches.slice(0, 6).forEach((b, i) => add(line(`#${b.nonce}  ${b.receipts} receipt${b.receipts === 1 ? "" : "s"}  ${istTime(b.at)}`, `${hbar(b.totalTinybar)} HBAR`, i > 3 ? "ink-2" : i > 1 ? "ink-1" : "")));
+  const st = v.settlement;
+  if (st) {
+    add(line("paid calls waiting to settle", String(st.pendingReceipts)));
+    if (st.failedAttempts) add(line("settling is failing", `${st.failedAttempts} tries in a row`, "stamp"));
+    if (st.failedAttempts && st.lastError) add(el("p", "line faint", `last error: ${st.lastError}`));
+    if (st.submitterBalanceTinybar !== null) add(line("account that submits batches holds", `${hbar(BigInt(st.submitterBalanceTinybar))} HBAR`));
+    add(el("p", "line faint", `from the box's own heartbeat at ${istTime(st.at)}`));
+  }
   add(el("hr"));
 
   add(el("h2", "", "Who paid"));

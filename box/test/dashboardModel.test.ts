@@ -53,7 +53,34 @@ test("presence in the page gives the same answer as the presence reader the proj
   }
 });
 
+test("the topic reader follows the next link for a few pages so heartbeats do not crowd the batches out", async () => {
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64");
+  const page = (n: number, next: string | null) => ({ messages: [{ consensus_timestamp: `${1000 - n}.0`, sequence_number: 10 - n, message: b64({ type: "batch", nonce: n }) }], links: { next } });
+  const urls: string[] = [];
+  const fetchFn = async (url: string) => {
+    urls.push(url);
+    const n = urls.length;
+    return { ok: true, json: async () => page(n, `/api/v1/topics/${M.CONFIG.topic}/messages?page=${n + 1}`) };
+  };
+  const r = await M.readTopic(fetchFn, M.CONFIG, 100, 3);
+  assert.deepEqual(r.map((x: any) => x.body.nonce), [1, 2, 3]);
+  assert.equal(urls.length, 3);
+  assert.ok(urls[1].startsWith(M.CONFIG.mirror) && urls[1].endsWith("?page=2"));
+  const short = await M.readTopic(async () => ({ ok: true, json: async () => page(1, null) }), M.CONFIG, 100, 5);
+  assert.equal(short.length, 1);
+});
+
 const ev = (consensusS: number, body: unknown) => ({ consensusS, sequence: 1, body });
+
+test("the view carries the newest heartbeat's settlement status, and nothing when there is no heartbeat", () => {
+  const hb = (at: number, extra: object) => ev(at, { type: "heartbeat", at, pendingReceipts: 4, lastBatchNonce: 9, ...extra });
+  const settlement = { failedAttempts: 3, lastError: "exceeds the balance", lastSettledAtS: 500, submitterBalanceTinybar: "62975804" };
+  const v = M.deriveView(chainFixture(), [hb(990, { settlement }), hb(900, { settlement: { ...settlement, failedAttempts: 1 } })], null, 1_000);
+  assert.deepEqual(v.settlement, { at: 990, pendingReceipts: 4, ...settlement });
+  const old = M.deriveView(chainFixture(), [hb(990, {})], null, 1_000);
+  assert.deepEqual(old.settlement, { at: 990, pendingReceipts: 4, failedAttempts: null, lastError: null, lastSettledAtS: null, submitterBalanceTinybar: null });
+  assert.equal(M.deriveView(chainFixture(), [ev(990, { type: "batch", nonce: 1, receipts: 1, totalTinybar: "1" })], null, 1_000).settlement, null);
+});
 
 test("the view lists batches, revenue and costs from the topic, counts distinct payers, and measures the countdown and the shortfall", () => {
   const events = [

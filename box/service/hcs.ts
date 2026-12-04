@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import type { Cost } from "./costs.js";
 import type { Ledger } from "./receipts.js";
+import type { SettlementSnapshot } from "./settlementMonitor.js";
 
 /** HCS accepts up to 1,024 bytes per message; a longer one would be split into chunks a reader has to reassemble. */
 export const HCS_MESSAGE_LIMIT = 1024;
@@ -107,7 +108,7 @@ export class HcsPublisher {
   }
 
   /** Not tracked: a liveness signal. A dashboard shows "offline since" from the consensus time of the last one. */
-  async heartbeat(info: { pendingReceipts: number; lastBatchNonce: number | null }): Promise<void> {
+  async heartbeat(info: { pendingReceipts: number; lastBatchNonce: number | null; settlement?: SettlementSnapshot }): Promise<void> {
     const message = JSON.stringify({ v: 1, type: "heartbeat", at: Math.floor(Date.now() / 1000), ...info });
     await this.sink.submit(message);
   }
