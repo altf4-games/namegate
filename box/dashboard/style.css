@@ -144,3 +144,8 @@ a.tx { color: inherit; }
 .checks li { display: flex; gap: 8px; align-items: center; }
 .checks .led { width: 8px; height: 8px; flex: none; }
 @media (max-width: 900px) { .checks { grid-template-columns: 1fr; } }
+#agents { display: flex; flex-direction: column; gap: 18px; }
+.pair { width: 100%; border-collapse: collapse; margin: 10px 0 4px; font-size: 13px; }
+.pair th, .pair td { text-align: left; padding: 5px 8px 5px 0; border-top: 1px dashed var(--ink-4); vertical-align: top; }
+.pair tr:first-child td { color: var(--ink-3); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; border-top: 0; }
+.pair th { font-weight: 400; color: var(--ink-3); }
