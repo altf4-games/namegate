@@ -4,6 +4,7 @@
 //
 //   npm run box:lender -- a            lendera.   npm run box:lender -- b       lenderb.
 //   npm run box:lender -- a --facts    only gather and print the facts (no model, no HCS message, no bid).
+//   npm run box:lender -- a --model-only   one paid model call on the current facts, printed; nothing published, no bid.
 //
 // Env (node --env-file=.env): LENDER_A_PRIVATE_KEY / LENDER_B_PRIVATE_KEY, HEDERA_RPC_URL, SEPOLIA_RPC_URL,
 // MANDATE_MIRROR_ADDRESS, ISSUER_RESOLVER_ADDRESS, BOND_ADDRESS. Optional: AUCTION_ADDRESS (default: the auction in box/auction-state.json),
@@ -25,7 +26,8 @@ import { buyInput } from "../service/inputs.js";
 import { createLedgerTopic, hederaClient } from "../service/hcsHedera.js";
 import { agentSink } from "../agent/sink.js";
 import { DecisionLog } from "../agent/decisionLog.js";
-import { gatherFacts, Recorder, type FactsConfig } from "../agent/facts.js";
+import { gatherFacts, payersOf, Recorder, type FactsConfig } from "../agent/facts.js";
+import { buildPrompt, parseDecision } from "../agent/decision.js";
 import { realChainReader } from "../agent/chainReader.js";
 import { runLender } from "../agent/lender.js";
 import { auctionAbi, decodeAuctionRevert } from "../src/auction.js";
@@ -69,6 +71,7 @@ async function main() {
   });
   const gather = async () => gatherFacts(cfg, chain, new Recorder(async (url) => { const r = await fetch(url); return { status: r.status, text: await r.text() }; }), Math.floor(Date.now() / 1000));
 
+  const modelOnly = process.argv.includes("--model-only");
   if (factsOnly) {
     const f = await gather();
     const json = JSON.stringify(f);
@@ -78,6 +81,21 @@ async function main() {
   }
 
   mkdirSync(STATE_DIR, { recursive: true });
+  if (modelOnly) {
+    // One paid model call on the current facts; nothing is published and no bid is made.
+    const facts = await gather();
+    const key0 = PrivateKey.fromStringECDSA(keyHex.replace(/^0x/, ""));
+    const x0 = new x402Client().register("hedera:*", new ClientScheme(createClientHederaSigner(acct.account, key0, { network: "hedera:testnet" }))).setSpendControls({ allowedAssets: [{ network: "hedera:testnet", asset: USDC, maxAmountPerPayment: "5000" }] });
+    const r = await buyInput({ pay: wrapFetchWithPayment(fetch, x0), costs: new CostLedger(join(STATE_DIR, `${name}-costs.ndjson`)), endpoint: process.env.MODEL_ENDPOINT ?? "https://api.rhizo.reza.dev/v1/chat/completions", model: process.env.MODEL ?? "nvidia/nemotron-3-super-120b", prompt: buildPrompt(facts), purpose: `${name} model-only probe`, maxTokens: 4000, allowed: { network: "hedera:testnet", asset: USDC, maxPerPayment: 5000n, budget: 200_000n } });
+    console.log(`payment ${r.cost.paymentTx}\nraw answer (${r.output.length} chars):\n${r.output}`);
+    try {
+      const d = parseDecision(r.output, payersOf(facts));
+      console.log("\nPARSED OK:", JSON.stringify(d, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 1));
+    } catch (e) {
+      console.log("\nPARSE FAILED:", (e as Error).message);
+    }
+    return;
+  }
   const client = hederaClient({ network: "testnet", accountId: acct.account, privateKeyHex: keyHex });
   const topicFile = join(STATE_DIR, `${name}-topic.txt`);
   let topic = existsSync(topicFile) ? readFileSync(topicFile, "utf8").trim() : "";
