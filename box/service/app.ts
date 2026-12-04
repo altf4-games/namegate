@@ -12,8 +12,8 @@ export interface AppConfig {
   llm: Llm;
   /** Account id that receives the payments: the servicer contract's account (0.0.x). */
   payTo: string;
-  /** Price per request in tinybar. A fixed price is a stand-in for pricing from the exchange-rate system contract. */
-  priceTinybar: string;
+  /** Price per request in tinybar: a fixed amount, or a function (the real server prices in US cents from the exchange-rate system contract). */
+  priceTinybar: string | (() => Promise<{ tinybar: bigint; basis: string }>);
   facilitatorUrl?: string;
   network?: `${string}:${string}`;
   maxConcurrent?: number;
@@ -61,22 +61,28 @@ export function createApp(cfg: AppConfig): Express {
     }
   });
 
+  const currentPrice = async () => {
+    if (typeof cfg.priceTinybar === "string") return { tinybar: BigInt(cfg.priceTinybar), basis: "fixed" };
+    return cfg.priceTinybar();
+  };
+
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "8kb" }));
 
   app.get("/", (_req, res) => res.redirect(302, "/info"));
   app.get("/health", (_req, res) => res.json({ ok: true, inFlight, pending: cfg.ledger.pending().length }));
-  app.get("/info", (_req, res) =>
+  app.get("/info", async (_req, res) => {
+    const price = await currentPrice();
     res.json({
       service: "box-bond compute",
       route: "POST /v1/complete",
-      payment: { scheme: "exact", network, asset: "0.0.0", amountTinybar: cfg.priceTinybar, payTo: cfg.payTo },
+      payment: { scheme: "exact", network, asset: "0.0.0", amountTinybar: price.tinybar.toString(), priceBasis: price.basis, payTo: cfg.payTo },
       limits: { maxPromptChars: MAX_PROMPT_CHARS, maxTokens: MAX_TOKENS },
       receipts: cfg.ledger.all().length,
       ...cfg.info,
-    }),
-  );
+    });
+  });
 
   // Order matters: a bad request and a busy box are both refused before the payment middleware can charge anything.
   const refuse = (req: Request, res: Response, next: NextFunction) => {
@@ -95,7 +101,7 @@ export function createApp(cfg: AppConfig): Express {
   const pay = paymentMiddleware(
     {
       "POST /v1/complete": {
-        accepts: [{ scheme: "exact", network, payTo: cfg.payTo, price: { asset: "0.0.0", amount: cfg.priceTinybar } }],
+        accepts: [{ scheme: "exact", network, payTo: cfg.payTo, price: async () => ({ asset: "0.0.0", amount: (await currentPrice()).tinybar.toString() }) }],
         description: "One completion from a local model on a TPM-attested box",
       },
     },

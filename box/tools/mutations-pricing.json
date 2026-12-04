@@ -1,0 +1,13 @@
+[
+ {"name":"quote ignores the ttl (reads every time)","old":"if (!last || now() - last.at >= ttl) {","new":"if (true) {"},
+ {"name":"ttl never expires","old":"if (!last || now() - last.at >= ttl) {","new":"if (!last) {"},
+ {"name":"ttl boundary off by one","old":"now() - last.at >= ttl","new":"now() - last.at > ttl"},
+ {"name":"stale quote never falls back","old":"if (last && now() - last.at < maxStale)","new":"if (last)"},
+ {"name":"stale boundary off by one","old":"now() - last.at < maxStale","new":"now() - last.at <= maxStale"},
+ {"name":"zero rate accepted","old":"if (tinybar <= 0n) throw new Error(`exchange rate gave ${tinybar} tinybar`);","new":""},
+ {"name":"negative guard weakened","old":"if (tinybar <= 0n)","new":"if (tinybar === 0n)"},
+ {"name":"concurrent reads not shared","old":"inflight ??= refresh().finally(() => {\n          inflight = undefined;\n        });\n        await inflight;","new":"await refresh();"},
+ {"name":"wrong tinycents passed to the contract","old":"o.source.tinycentsToTinybars(o.tinycents)","new":"o.source.tinycentsToTinybars(o.tinycents + 1n)"},
+ {"name":"fallback basis mislabelled","old":"return { tinybar: o.fallbackTinybar, basis: \"fixed-fallback\" };","new":"return { tinybar: o.fallbackTinybar, basis: \"exchange-rate\" };"},
+ {"name":"fallback silent","old":"      log(`no exchange rate newer than ${maxStale / 60_000} minutes: using the fixed fallback price ${o.fallbackTinybar} tinybar`);\n","new":""}
+]

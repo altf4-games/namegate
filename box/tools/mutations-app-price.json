@@ -1,0 +1,8 @@
+[
+ {"name":"402 asks for a fixed amount instead of the dynamic price","old":"amount: (await currentPrice()).tinybar.toString()","new":"amount: \"1000000\""},
+ {"name":"info reports a fixed price","old":"amountTinybar: price.tinybar.toString(), priceBasis","new":"amountTinybar: \"1000000\", priceBasis"},
+ {"name":"info hides the basis","old":"priceBasis: price.basis, ","new":""},
+ {"name":"string price ignored","old":"if (typeof cfg.priceTinybar === \"string\") return { tinybar: BigInt(cfg.priceTinybar), basis: \"fixed\" };","new":"if (typeof cfg.priceTinybar === \"string\") return { tinybar: 1n, basis: \"fixed\" };"},
+ {"name":"root does not redirect","old":"res.redirect(302, \"/info\")","new":"res.status(404).end()"},
+ {"name":"root redirects elsewhere","old":"res.redirect(302, \"/info\")","new":"res.redirect(302, \"/health\")"}
+]

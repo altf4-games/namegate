@@ -160,3 +160,19 @@ test("/ sends a browser to /info instead of a bare 404", async () => {
   assert.equal(res.headers.get("location"), "/info");
   s.close(); fac.close();
 });
+
+test("a dynamic price is what the 402 asks for and what /info reports", async () => {
+  const fac = await fakeFacilitator();
+  const ledger = new Ledger(join(mkdtempSync(join(tmpdir(), "dyn-")), "r.ndjson"), join(mkdtempSync(join(tmpdir(), "dyn-")), "b.ndjson"));
+  const app = createApp({ ledger, llm: echo, payTo: "0.0.99", priceTinybar: async () => ({ tinybar: 20_087_716n, basis: "exchange-rate" }), facilitatorUrl: fac.url, log: () => {} });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const info = (await (await fetch(`${base}/info`)).json()) as { payment: { amountTinybar: string; priceBasis: string } };
+  assert.deepEqual([info.payment.amountTinybar, info.payment.priceBasis], ["20087716", "exchange-rate"]);
+  const res = await fetch(`${base}/v1/complete`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt: "hi", maxTokens: 8 }) });
+  assert.equal(res.status, 402);
+  const required = JSON.parse(Buffer.from(res.headers.get("payment-required")!, "base64").toString("utf8"));
+  assert.equal(required.accepts[0].amount, "20087716");
+  server.close(); fac.close();
+});
