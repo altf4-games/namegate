@@ -592,19 +592,39 @@ async function standingFill() {
   console.log(`committed ${hb(l.committed)} of ${hb(l.limit)} (read back)`);
 }
 
+/**
+ * The fill's first try put the rival's 3.5 HBAR at 2x floor in first, which lifted the clearing price to 2x: lendera's 2x bid
+ * was then refused by the auction (BidMustBeAboveClearingPrice) and lenderb, capped at 2x, is priced out. So lendera bids
+ * above the clearing price (2.5x, inside her 3x cap), and makes the over-the-limit bid herself.
+ */
+async function standingFix() {
+  const res: Record<string, Sent> = {};
+  res.lendera = await bidAs("a", "in-mandate bid (1.8 HBAR at 2.5x floor)", (FLOOR * 5n) / 2n, 180_000_000n);
+  const l = await limitOf();
+  const room = l.limit > l.committed ? l.limit - l.committed : 0n;
+  const over = room + 20_000_000n;
+  console.log(`after the fill: committed ${hb(l.committed)} of ${hb(l.limit)}, room ${hb(room)}; lendera asks ${hb(over)} (inside her own cap)`);
+  res.lenderaOver = await bidAs("a", `bid over the revenue limit (${hb(over)} at 2.5x floor)`, (FLOOR * 5n) / 2n, over);
+  save({ overAmount: over.toString(), overBidder: "a", standingFixTxs: JSON.stringify(Object.fromEntries(Object.entries(res).map(([k, v]) => [k, { hash: v.hash, ok: v.ok, revert: v.revert }]))) });
+  const after = await limitOf();
+  console.log(`committed ${hb(after.committed)} of ${hb(after.limit)} (read back)`);
+}
+
 /** After the box has settled more paid calls: the same bid again. */
 async function standingRetry() {
   const over = BigInt(state().overAmount!);
   const l = await limitOf();
-  console.log(`revenue limit now ${hb(l.limit)}, committed ${hb(l.committed)}, room ${hb(l.limit > l.committed ? l.limit - l.committed : 0n)}; lenderb asks ${hb(over)} again (${ist()})`);
-  const r = await bidAs("b", `the same bid after the box earned more (${hb(over)} at 2x floor)`, FLOOR * 2n, over);
+  console.log(`revenue limit now ${hb(l.limit)}, committed ${hb(l.committed)}, room ${hb(l.limit > l.committed ? l.limit - l.committed : 0n)}; the same bid again: ${hb(over)} (${ist()})`);
+  const who = (state().overBidder ?? "b") as "a" | "b";
+  const price = who === "a" ? (FLOOR * 5n) / 2n : FLOOR * 2n;
+  const r = await bidAs(who, `the same bid after the box earned more (${hb(over)})`, price, over);
   save({ standingRetry: JSON.stringify({ hash: r.hash, ok: r.ok, revert: r.revert }) });
   const after = await limitOf();
   console.log(`committed ${hb(after.committed)} of ${hb(after.limit)} (read back)`);
 }
 
 const stage = process.argv[2];
-const table: Record<string, () => Promise<unknown>> = { prepare, plan, wait: waitReady, ready: async () => void (await ready()), open, bids, settle, revoke, window, settle2, restore, authorise: authoriseAuction, rival: rivalSetup, rivalbid: rivalBid, settlerival: settleRival, standingfill: standingFill, standingretry: standingRetry };
+const table: Record<string, () => Promise<unknown>> = { prepare, plan, wait: waitReady, ready: async () => void (await ready()), open, bids, settle, revoke, window, settle2, restore, authorise: authoriseAuction, rival: rivalSetup, rivalbid: rivalBid, settlerival: settleRival, standingfill: standingFill, standingretry: standingRetry, standingfix: standingFix };
 if (!table[stage]) {
   console.error(`Usage: npm run box:auction -- ${Object.keys(table).join("|")}`);
   process.exit(1);

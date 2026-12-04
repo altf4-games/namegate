@@ -20,6 +20,12 @@ export const SELECTORS = {
   "pledgedTo": "0xca1f0c49", // pledgedTo(bytes32)
   "ekVerifiedAt": "0x67345f1d", // ekVerifiedAt(bytes32)
   "verifyEk": "0x8faa4dd9", // verifyEk(bytes,bytes32,bytes32)
+  "challenge": "0xedffb11e", // challenge(bytes32,bytes32,bytes32,bytes)
+  "reveal": "0xd4451442", // reveal(uint256,bytes,bytes)
+  "revealSeed": "0xfc06b456", // revealSeed(uint256,bytes)
+  "pledge": "0x6a219107", // pledge(bytes32,address,bytes)
+  "settleBatch": "0x41c9d8cb", // settleBatch(bytes32,bytes32,uint256,bytes)
+  "trustRoot": "0x9df800cf", // trustRoot(bytes32,bytes32)
   "submitBid": "0x140fe8ee", // submitBid(uint256,uint128,address,bytes)
   "clearingPrice": "0x32a0f2d7", // clearingPrice()
   "floorPrice": "0x9363c812", // floorPrice()
@@ -55,4 +61,20 @@ export const ERRORS = {
   "0x3a1c1545": "NotEligible(address)",
   "0x11397c4a": "NoMandate(address)",
   "0x113b199f": "SenderNotOwner(address,address)",
+  "0x7bfa4b9f": "NotAdmin()",
+  "0xdef1c391": "UntrustedRoot()",
+  "0x9893ea51": "BadCert()",
+  "0x711658fb": "BadCertSignature()",
+  "0x8c890635": "UnknownEk()",
+  "0xa89ac151": "AlreadyRevealed()",
+  "0x02dbead2": "BadCommit()",
+  "0x415e0ada": "NameMismatch()",
+  "0x9f6b0cdb": "BadPublicArea()",
+  "0xd44be46e": "NotChallenger()",
+  "0xb2c9bc88": "NotRevealed()",
+  "0x551cbedf": "SeedAlreadyRevealed()",
+  "0x179435b3": "NotBound()",
+  "0xbb25d432": "AlreadyPledged(address)",
+  "0xaa07f50b": "NotPledgedBond()",
+  "0x5cd5d233": "BadSignature()",
 };

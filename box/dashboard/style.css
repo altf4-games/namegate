@@ -127,3 +127,20 @@ a.tx { color: inherit; }
   .channels a { padding: 6px 8px; }
   .console form { grid-template-columns: 1fr; }
 }
+.plain.small { overflow-wrap: anywhere; }
+.certboard { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 4px; }
+.photo { margin: 28px 0 0; }
+.photo img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.photo figcaption { margin-top: 8px; font-size: 12px; color: #7d837a; }
+
+/* ---- the agents page --------------------------------------------------------------------------------------------- */
+.pick { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 18px; }
+.pick button { font: 12px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #8d938a; background: #060807; border: 2px solid #2a302d; padding: 9px 12px; cursor: pointer; }
+.pick button[aria-selected="true"] { color: #0f1211; background: var(--led-amber); border-color: var(--led-amber); }
+#cycles { display: flex; flex-direction: column; gap: 18px; }
+.cycle .bid-sub { margin-top: 6px; }
+.reason { margin: 10px 0; padding: 10px 12px; background: #d6d9d0; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
+.checks { list-style: none; margin: 10px 0 6px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; font-size: 12px; }
+.checks li { display: flex; gap: 8px; align-items: center; }
+.checks .led { width: 8px; height: 8px; flex: none; }
+@media (max-width: 900px) { .checks { grid-template-columns: 1fr; } }
