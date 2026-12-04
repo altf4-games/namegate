@@ -154,3 +154,12 @@ test("a cycle with no bid has nothing to order against the decision and still ve
   for (const c of checks) assert.ok(c.ok, `${c.name}: ${c.detail}`);
   assert.ok(!checks.some((c) => c.name.includes("bid transaction")));
 });
+
+test("an outcome whose bid was never sent has no transaction to order against and still verifies", async () => {
+  const { recs } = await publish();
+  const o = structuredClone(recs[2]);
+  o.body.bid = { txHash: "", status: "not sent", revert: "no funds", gasUsed: null };
+  const checks = verifyCycle({ facts: recs[0], decision: recs[1], outcome: o });
+  for (const c of checks) assert.ok(c.ok, `${c.name}: ${c.detail}`);
+  assert.ok(!checks.some((c) => c.name.includes("bid transaction")));
+});

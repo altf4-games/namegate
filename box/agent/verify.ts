@@ -114,7 +114,7 @@ export function verifyCycle(o: {
   if (o.outcome) {
     add("outcome points at this decision", String(o.outcome.body.decisionSequence) === String(o.decision.firstSequence), `decision #${o.decision.firstSequence}`);
     const bid = o.outcome.body.bid as { txHash: string } | null;
-    if (bid) {
+    if (bid && bid.txHash) {
       if (!o.bidConsensusTimestamp) add("decision reached consensus before the bid transaction", false, "bid transaction time not provided");
       else add("decision reached consensus before the bid transaction", nanos(o.decision.consensusTimestamp) < nanos(o.bidConsensusTimestamp), `${o.decision.consensusTimestamp} < ${o.bidConsensusTimestamp} (${bid.txHash.slice(0, 12)}…)`);
     }

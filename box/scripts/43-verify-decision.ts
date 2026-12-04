@@ -57,8 +57,8 @@ async function main() {
     }
     cycles++;
     const bid = outcome.body.bid as { txHash: string } | null;
-    const bidTs = bid ? await bidTimestamp(bid.txHash) : undefined;
-    console.log(`\ncycle: facts #${facts.firstSequence} → decision #${decision.firstSequence} → outcome #${outcome.firstSequence}${bid ? `, bid ${bid.txHash}` : ", no bid"}`);
+    const bidTs = bid?.txHash ? await bidTimestamp(bid.txHash) : undefined;
+    console.log(`\ncycle: facts #${facts.firstSequence} → decision #${decision.firstSequence} → outcome #${outcome.firstSequence}${bid?.txHash ? `, bid ${bid.txHash}` : ", no bid sent"}`);
     for (const c of verifyCycle({ facts, decision, outcome, bidConsensusTimestamp: bidTs })) {
       console.log(`  ${c.ok ? "ok  " : "FAIL"} ${c.name}${c.detail ? ` (${c.detail})` : ""}`);
       if (!c.ok) bad++;

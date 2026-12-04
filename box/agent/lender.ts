@@ -13,7 +13,7 @@ export interface ModelAnswer {
 
 export interface BidResult {
   hash: string;
-  status: "success" | "reverted";
+  status: "success" | "reverted" | "not sent";
   revert?: string;
   gasUsed?: string;
 }
@@ -93,10 +93,17 @@ export async function runLender(d: LenderDeps): Promise<LenderRun> {
   });
 
   let bid: BidResult | null = null;
-  if (plan?.kind === "bid") bid = await d.bid({ maxPriceQ96: plan.maxPriceQ96, amountTinybar: plan.amountTinybar });
+  if (plan?.kind === "bid") {
+    try {
+      bid = await d.bid({ maxPriceQ96: plan.maxPriceQ96, amountTinybar: plan.amountTinybar });
+    } catch (e) {
+      // The decision is already on the ledger; a bid that could not be sent (no funds, no network) must still get an outcome.
+      bid = { hash: "", status: "not sent", revert: (e as Error).message.split("\n")[0].slice(0, 300) };
+    }
+  }
   const outcome = await d.log.post({
     v: 1, type: "lender-outcome", agent: d.agent, atS: d.now(), decisionSequence: decisionMsg.sequence,
-    result: bid ? (bid.status === "success" ? "bid accepted" : "bid rejected") : "no bid",
+    result: bid ? (bid.status === "success" ? "bid accepted" : bid.status === "not sent" ? "bid not sent" : "bid rejected") : "no bid",
     why: plan?.kind === "none" ? plan.why : decision ? null : "no valid decision",
     bid: bid ? { txHash: bid.hash, status: bid.status, revert: bid.revert ?? null, gasUsed: bid.gasUsed ?? null } : null,
   });

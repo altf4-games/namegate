@@ -48,6 +48,7 @@ const routes: Record<string, unknown> = {
   "/api/v1/transactions/0.0.5-1000-1": { transactions: [tx("a", "1000.1", [["0.0.900", -1000], ["0.0.300", 1000], ["0.0.98", 1]])] },
   "/api/v1/transactions/0.0.5-1000-2": { transactions: [tx("b", "1000.2", [["0.0.901", -2000], ["0.0.300", 2000]])] },
   "/api/v1/transactions/0.0.5-1000-3": { transactions: [] },
+  "/api/v1/accounts/0.0.50": { created_timestamp: "1.0", balance: { balance: 123456 } },
   "/api/v1/accounts/0.0.900": { created_timestamp: "900.5", key: { _type: "ECDSA_SECP256K1" }, balance: { balance: 42 } },
   "/api/v1/accounts/0.0.901": { created_timestamp: "950.5", key: { _type: "ECDSA_SECP256K1" }, balance: { balance: 43 } },
   "/api/v1/accounts/0.0.800": { created_timestamp: "940.1", balance: { balance: 1 } },
@@ -134,6 +135,7 @@ test("the facts carry the mandate (on-chain and ENS), the exposure spent, the bo
   assert.deepEqual(f.mandate.onChainMirror, { set: true, maxPricePerToken: "30", maxExposure: "300" });
   assert.equal(f.mandate.exposureAlreadySpentTinybar, "7"); // the fake returns 7 only for this agent
   assert.deepEqual([f.mandate.ensRecords.maxPrice, f.mandate.ensRecords.name], ["30", "lendera.namegate.eth"]);
+  assert.equal(f.agent.hbarBalanceTinybar, "123456");
   assert.equal(f.bond.nominalValue, "1000000");
   assert.equal(f.auction.hook, "0xHOOK");
   assert.equal(f.auction.currentBlock, "1000");

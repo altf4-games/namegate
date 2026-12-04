@@ -193,3 +193,17 @@ test("facts are sent as plain JSON when small and compressed when large, and dec
   assert.equal(decodeFacts(e), over);
   assert.equal(decodeFacts(encodeFacts(small)), small);
 });
+
+test("a bid that cannot be sent (no funds) still gets an outcome record that says so, after the decision", async () => {
+  const h = harness();
+  h.deps.bid = async () => { h.calls.push("bid:throws"); throw new Error("The total cost of executing this transaction exceeds the balance of the account.\nmore lines"); };
+  const r = await runLender(h.deps);
+  assert.deepEqual(h.calls.filter((c) => c !== "gather" && c !== "ask"), ["post:lender-facts", "post:lender-decision", "bid:throws", "post:lender-outcome"]);
+  const outcome = h.posted.find((p) => p.type === "lender-outcome")!;
+  assert.equal(outcome.result, "bid not sent");
+  assert.equal(outcome.bid.status, "not sent");
+  assert.equal(outcome.bid.txHash, "");
+  assert.match(outcome.bid.revert, /exceeds the balance/);
+  assert.ok(!outcome.bid.revert.includes("more lines"), "first line only");
+  assert.equal(r.bid?.status, "not sent");
+});

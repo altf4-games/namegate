@@ -220,13 +220,15 @@ export async function gatherFacts(cfg: FactsConfig, chain: ChainReader, rec: Rec
     }
     return out;
   };
+  // What the agent can actually commit: a bid is paid from its own account, and gas is paid from the same balance.
+  const own = await rec.json<{ balance?: { balance: number } }>(`${m}/api/v1/accounts/${cfg.agent.hederaAccount}`);
   const payers: Record<string, unknown> = {};
   for (const p of payerIds) payers[p] = await history(p, LIMITS.funderDepth);
 
   return {
     schema: "lender-facts-v1",
     gatheredAtS: nowS,
-    agent: cfg.agent,
+    agent: { ...cfg.agent, hbarBalanceTinybar: String(own.balance?.balance ?? 0), balanceNote: "a bid is paid from this balance, and so is its gas" },
     mandate: {
       onChainMirror: mandate,
       exposureAlreadySpentTinybar: spent,
