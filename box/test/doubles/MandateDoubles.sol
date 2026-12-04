@@ -76,3 +76,34 @@ contract FakeRouter {
         return keccak256(abi.encode(sends, message.data));
     }
 }
+
+contract FakeMandateSource {
+    struct M {
+        bool set;
+        uint256 price;
+        uint256 exposure;
+    }
+
+    mapping(address => M) public m;
+
+    function put(address agent, bool set, uint256 price, uint256 exposure) external {
+        m[agent] = M(set, price, exposure);
+    }
+
+    function mandateOf(address agent) external view returns (bool, uint256, uint256) {
+        M memory x = m[agent];
+        return (x.set, x.price, x.exposure);
+    }
+}
+
+contract FakeEligibility {
+    mapping(address => bool) public ok;
+
+    function allow(address a, bool v) external {
+        ok[a] = v;
+    }
+
+    function isAuthorized(address a) external view returns (bool) {
+        return ok[a];
+    }
+}

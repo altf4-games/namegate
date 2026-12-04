@@ -1,0 +1,127 @@
+[
+ {
+  "name": "any caller accepted",
+  "old": "if (auction == address(0) || msg.sender != auction) revert NotAuction(msg.sender);",
+  "new": ""
+ },
+ {
+  "name": "unbound hook accepts the zero caller",
+  "old": "if (auction == address(0) || msg.sender != auction) revert NotAuction(msg.sender);",
+  "new": "if (msg.sender != auction) revert NotAuction(msg.sender);"
+ },
+ {
+  "name": "sender not required to be the owner",
+  "old": "if (sender != owner) revert SenderNotOwner(sender, owner);",
+  "new": ""
+ },
+ {
+  "name": "eligibility not checked",
+  "old": "if (!eligibility.isAuthorized(owner)) revert NotEligible(owner);",
+  "new": ""
+ },
+ {
+  "name": "eligibility inverted",
+  "old": "if (!eligibility.isAuthorized(owner)) revert NotEligible(owner);",
+  "new": "if (eligibility.isAuthorized(owner)) revert NotEligible(owner);"
+ },
+ {
+  "name": "missing mandate accepted",
+  "old": "if (!set) revert NoMandate(owner);",
+  "new": ""
+ },
+ {
+  "name": "price cap ignored",
+  "old": "if (maxPrice > cap) revert PriceAboveMandate(maxPrice, cap);",
+  "new": ""
+ },
+ {
+  "name": "price cap off by one",
+  "old": "if (maxPrice > cap) revert PriceAboveMandate(maxPrice, cap);",
+  "new": "if (maxPrice >= cap) revert PriceAboveMandate(maxPrice, cap);"
+ },
+ {
+  "name": "price cap allows one more",
+  "old": "if (maxPrice > cap) revert PriceAboveMandate(maxPrice, cap);",
+  "new": "if (maxPrice > cap + 1) revert PriceAboveMandate(maxPrice, cap);"
+ },
+ {
+  "name": "exposure cap ignored",
+  "old": "if (total > capExposure) revert ExposureAboveMandate(total, capExposure);",
+  "new": ""
+ },
+ {
+  "name": "exposure cap off by one",
+  "old": "if (total > capExposure) revert ExposureAboveMandate(total, capExposure);",
+  "new": "if (total >= capExposure) revert ExposureAboveMandate(total, capExposure);"
+ },
+ {
+  "name": "exposure not accumulated",
+  "old": "uint256 total = spent[owner] + amount;",
+  "new": "uint256 total = amount;"
+ },
+ {
+  "name": "exposure not recorded",
+  "old": "        spent[owner] = total;\n",
+  "new": ""
+ },
+ {
+  "name": "exposure recorded for the sender slot",
+  "old": "spent[owner] = total;",
+  "new": "spent[msg.sender] = total;"
+ },
+ {
+  "name": "price conversion ignores the token unit",
+  "old": "return Math.mulDiv(capPerToken, Q96, tokenUnit);",
+  "new": "return capPerToken * Q96;"
+ },
+ {
+  "name": "price conversion rounds up",
+  "old": "return Math.mulDiv(capPerToken, Q96, tokenUnit);",
+  "new": "return Math.mulDiv(capPerToken, Q96, tokenUnit, Math.Rounding.Ceil);"
+ },
+ {
+  "name": "saturation removed",
+  "old": "if (capPerToken >= ceiling) return type(uint256).max;",
+  "new": ""
+ },
+ {
+  "name": "saturation threshold wrong",
+  "old": "if (capPerToken >= ceiling) return type(uint256).max;",
+  "new": "if (capPerToken > ceiling * 2) return type(uint256).max;"
+ },
+ {
+  "name": "bind open to anyone",
+  "old": "if (msg.sender != deployer) revert NotDeployer();",
+  "new": ""
+ },
+ {
+  "name": "rebinding allowed",
+  "old": "if (auction != address(0)) revert AlreadyBound();",
+  "new": ""
+ },
+ {
+  "name": "zero auction bindable",
+  "old": "if (a == address(0)) revert ZeroAddress();\n        auction = a;",
+  "new": "auction = a;"
+ },
+ {
+  "name": "zero mandate source allowed",
+  "old": "if (address(_mandates) == address(0) || address(_eligibility) == address(0)) revert ZeroAddress();",
+  "new": "if (address(_eligibility) == address(0)) revert ZeroAddress();"
+ },
+ {
+  "name": "zero eligibility source allowed",
+  "old": "if (address(_mandates) == address(0) || address(_eligibility) == address(0)) revert ZeroAddress();",
+  "new": "if (address(_mandates) == address(0)) revert ZeroAddress();"
+ },
+ {
+  "name": "zero token unit allowed",
+  "old": "if (_tokenUnit == 0) revert ZeroTokenUnit();",
+  "new": ""
+ },
+ {
+  "name": "event reports the bid amount as the total",
+  "old": "emit BidValidated(owner, maxPrice, amount, total);",
+  "new": "emit BidValidated(owner, maxPrice, amount, amount);"
+ }
+]
