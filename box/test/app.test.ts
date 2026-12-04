@@ -161,6 +161,20 @@ test("/ sends a browser to /info instead of a bare 404", async () => {
   s.close(); fac.close();
 });
 
+test("/ goes where rootRedirect says when it is set", async () => {
+  const fac = await fakeFacilitator();
+  const ledger = new Ledger(join(mkdtempSync(join(tmpdir(), "rr-")), "r.ndjson"), join(mkdtempSync(join(tmpdir(), "rr-")), "b.ndjson"));
+  const app = createApp({ ledger, llm: echo, payTo: "0.0.99", priceTinybar: "1000000", facilitatorUrl: fac.url, rootRedirect: "/dashboard/", log: () => {} });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/`, { redirect: "manual" });
+    assert.equal(res.headers.get("location"), "/dashboard/");
+  } finally {
+    server.close(); fac.close();
+  }
+});
+
 test("a dynamic price is what the 402 asks for and what /info reports", async () => {
   const fac = await fakeFacilitator();
   const ledger = new Ledger(join(mkdtempSync(join(tmpdir(), "dyn-")), "r.ndjson"), join(mkdtempSync(join(tmpdir(), "dyn-")), "b.ndjson"));

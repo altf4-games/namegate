@@ -76,6 +76,7 @@ const app = createApp({
   payTo: need("PAY_TO"),
   priceTinybar: quote,
   info,
+  rootRedirect: process.env.DASHBOARD_DIR ? "/dashboard/" : undefined,
 });
 // The public dashboard (static files; it reads the ledgers itself in the browser). DASHBOARD_DIR is where they were copied to.
 if (process.env.DASHBOARD_DIR) app.use("/dashboard", express.static(process.env.DASHBOARD_DIR, { index: "index.html", maxAge: 0 }));

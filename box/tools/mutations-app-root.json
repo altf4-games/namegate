@@ -1,0 +1,5 @@
+[
+ {"name":"root ignores the configured redirect","old":"cfg.rootRedirect ?? \"/info\"","new":"\"/info\""},
+ {"name":"root always goes to the configured value, even unset","old":"cfg.rootRedirect ?? \"/info\"","new":"cfg.rootRedirect ?? \"/health\""},
+ {"name":"root redirect is permanent","old":"res.redirect(302, cfg.rootRedirect","new":"res.redirect(301, cfg.rootRedirect"}
+]

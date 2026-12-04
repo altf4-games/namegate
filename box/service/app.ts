@@ -20,6 +20,8 @@ export interface AppConfig {
   /** Shown by /info so other agents can find the endpoint and the contracts behind it. */
   info?: Record<string, unknown>;
   log?: (line: string) => void;
+  /** Where / sends a browser. Default /info. */
+  rootRedirect?: string;
 }
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -80,7 +82,7 @@ export function createApp(cfg: AppConfig): Express {
     next();
   });
 
-  app.get("/", (_req, res) => res.redirect(302, "/info"));
+  app.get("/", (_req, res) => res.redirect(302, cfg.rootRedirect ?? "/info"));
   app.get("/health", (_req, res) => res.json({ ok: true, inFlight, pending: cfg.ledger.pending().length }));
   app.get("/info", async (_req, res) => {
     const price = await currentPrice();
