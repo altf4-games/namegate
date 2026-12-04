@@ -6,8 +6,8 @@
  },
  {
   "name": "bid made even when the plan is none",
-  "old": "if (plan?.kind === \"bid\") bid = await d.bid({ maxPriceQ96: plan.maxPriceQ96, amountTinybar: plan.amountTinybar });",
-  "new": "if (plan) bid = await d.bid({ maxPriceQ96: (plan as any).maxPriceQ96 ?? 1n, amountTinybar: (plan as any).amountTinybar ?? 1n });"
+  "old": "if (plan?.kind === \"bid\") {\n    try {",
+  "new": "if (plan) {\n    try {"
  },
  {
   "name": "decision log failure swallowed",
@@ -71,8 +71,8 @@
  },
  {
   "name": "outcome result mislabelled",
-  "old": "bid.status === \"success\" ? \"bid accepted\" : \"bid rejected\"",
-  "new": "\"bid accepted\""
+  "old": "(bid.status === \"success\" ? \"bid accepted\" : bid.status === \"not sent\" ? \"bid not sent\" : \"bid rejected\")",
+  "new": "(bid.status === \"success\" ? \"bid rejected\" : \"bid accepted\")"
  },
  {
   "name": "revert reason dropped",
@@ -98,5 +98,20 @@
   "name": "no-valid-decision reason lost",
   "old": "why: plan?.kind === \"none\" ? plan.why : decision ? null : \"no valid decision\",",
   "new": "why: null,"
+ },
+ {
+  "name": "unsent bid outcome labelled rejected",
+  "old": "bid.status === \"not sent\" ? \"bid not sent\" : \"bid rejected\"",
+  "new": "\"bid rejected\""
+ },
+ {
+  "name": "unsent bid error swallowed into success",
+  "old": "bid = { hash: \"\", status: \"not sent\",",
+  "new": "bid = { hash: \"\", status: \"success\","
+ },
+ {
+  "name": "unsent bid error propagates",
+  "old": "    } catch (e) {\n      // The decision",
+  "new": "    } catch (e) {\n      throw e;\n      // The decision"
  }
 ]

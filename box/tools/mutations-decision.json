@@ -1,25 +1,142 @@
 [
- {"name":"unknown payer accepted","old":"if (typeof o?.account !== \"string\" || !known.has(o.account))","new":"if (typeof o?.account !== \"string\")"},
- {"name":"duplicate payer accepted","old":"if (seen.has(o.account)) throw new Error(`payerAssessments lists ${o.account} twice`);","new":""},
- {"name":"missing payers accepted","old":"if (missing.length > 0) throw","new":"if (false) throw"},
- {"name":"verdict type unchecked","old":"if (typeof o.independent !== \"boolean\")","new":"if (false)"},
- {"name":"empty reason accepted","old":"if (typeof o.reason !== \"string\" || o.reason.trim() === \"\")","new":"if (typeof o.reason !== \"string\")"},
- {"name":"empty reasoning accepted","old":"if (typeof j.reasoning !== \"string\" || j.reasoning.trim() === \"\")","new":"if (typeof j.reasoning !== \"string\")"},
- {"name":"bad action accepted","old":"if (j.action !== \"bid\" && j.action !== \"abstain\")","new":"if (false)"},
- {"name":"zero price accepted","old":"const POSITIVE_INT = /^[1-9][0-9]*$/;","new":"const POSITIVE_INT = /^[0-9]+$/;"},
- {"name":"decimal price accepted","old":"const POSITIVE_INT = /^[1-9][0-9]*$/;","new":"const POSITIVE_INT = /^[1-9][0-9.]*$/;"},
- {"name":"reasoning not cut","old":"const reasoning = j.reasoning.slice(0, MAX_REASONING_CHARS);","new":"const reasoning = j.reasoning;"},
- {"name":"reason not cut","old":"reason: o.reason.slice(0, MAX_REASON_CHARS)","new":"reason: o.reason"},
- {"name":"reasoning cut one short","old":"j.reasoning.slice(0, MAX_REASONING_CHARS)","new":"j.reasoning.slice(0, MAX_REASONING_CHARS - 1)"},
- {"name":"rounds up to the tick","old":"const aligned = exact - (exact % c.tickSpacingQ96);","new":"const aligned = exact - (exact % c.tickSpacingQ96) + (exact % c.tickSpacingQ96 === 0n ? 0n : c.tickSpacingQ96);"},
- {"name":"no tick alignment","old":"const aligned = exact - (exact % c.tickSpacingQ96);","new":"const aligned = exact;"},
- {"name":"equal to clearing allowed","old":"if (aligned <= c.clearingPriceQ96)","new":"if (aligned < c.clearingPriceQ96)"},
- {"name":"clearing check dropped","old":"if (aligned <= c.clearingPriceQ96)","new":"if (false)"},
- {"name":"floor check dropped","old":"if (aligned < c.floorPriceQ96)","new":"if (false)"},
- {"name":"floor boundary","old":"if (aligned < c.floorPriceQ96)","new":"if (aligned <= c.floorPriceQ96)"},
- {"name":"wrong unit conversion","old":"const exact = (d.maxPricePerToken! * c.q96) / c.tokenUnit;","new":"const exact = (d.maxPricePerToken! * c.q96);"},
- {"name":"abstain still bids","old":"if (d.action === \"abstain\") return { kind: \"none\", why: \"the agent abstained\" };","new":""},
- {"name":"floor tick check dropped","old":"if (c.floorPriceQ96 % c.tickSpacingQ96 !== 0n) throw new Error(\"the floor price is not a multiple of the tick spacing\");","new":""},
- {"name":"mandate clamp sneaked in","old":"return { kind: \"bid\", maxPriceQ96: aligned, amountTinybar: d.amountTinybar! };","new":"return { kind: \"bid\", maxPriceQ96: aligned, amountTinybar: d.amountTinybar! > 1000000000000n ? 1000000000000n : d.amountTinybar! };"},
- {"name":"retry reason dropped","old":"const retry = previousError ? `\\n\\nYour previous answer was rejected: ${previousError}\\nAnswer again with one valid JSON object.` : \"\";","new":"const retry = \"\";"}
+ {
+  "name": "unknown payer accepted",
+  "old": "if (typeof o?.account !== \"string\" || !known.has(o.account))",
+  "new": "if (typeof o?.account !== \"string\")"
+ },
+ {
+  "name": "duplicate payer accepted",
+  "old": "if (seen.has(o.account)) throw new Error(`payerAssessments lists ${o.account} twice`);",
+  "new": ""
+ },
+ {
+  "name": "missing payers accepted",
+  "old": "if (missing.length > 0) throw",
+  "new": "if (false) throw"
+ },
+ {
+  "name": "verdict type unchecked",
+  "old": "if (typeof o.independent !== \"boolean\")",
+  "new": "if (false)"
+ },
+ {
+  "name": "empty reason accepted",
+  "old": "if (typeof o.reason !== \"string\" || o.reason.trim() === \"\")",
+  "new": "if (typeof o.reason !== \"string\")"
+ },
+ {
+  "name": "empty reasoning accepted",
+  "old": "if (typeof j.reasoning !== \"string\" || j.reasoning.trim() === \"\")",
+  "new": "if (typeof j.reasoning !== \"string\")"
+ },
+ {
+  "name": "bad action accepted",
+  "old": "if (j.action !== \"bid\" && j.action !== \"abstain\")",
+  "new": "if (false)"
+ },
+ {
+  "name": "zero price accepted",
+  "old": "const POSITIVE_INT = /^[1-9][0-9]*$/;",
+  "new": "const POSITIVE_INT = /^[0-9]+$/;"
+ },
+ {
+  "name": "decimal price accepted",
+  "old": "const POSITIVE_INT = /^[1-9][0-9]*$/;",
+  "new": "const POSITIVE_INT = /^[1-9][0-9.]*$/;"
+ },
+ {
+  "name": "reasoning not cut",
+  "old": "const reasoning = j.reasoning.slice(0, MAX_REASONING_CHARS);",
+  "new": "const reasoning = j.reasoning;"
+ },
+ {
+  "name": "reason not cut",
+  "old": "reason: o.reason.slice(0, MAX_REASON_CHARS)",
+  "new": "reason: o.reason"
+ },
+ {
+  "name": "reasoning cut one short",
+  "old": "j.reasoning.slice(0, MAX_REASONING_CHARS)",
+  "new": "j.reasoning.slice(0, MAX_REASONING_CHARS - 1)"
+ },
+ {
+  "name": "rounds up to the tick",
+  "old": "const aligned = exact - (exact % c.tickSpacingQ96);",
+  "new": "const aligned = exact - (exact % c.tickSpacingQ96) + (exact % c.tickSpacingQ96 === 0n ? 0n : c.tickSpacingQ96);"
+ },
+ {
+  "name": "no tick alignment",
+  "old": "const aligned = exact - (exact % c.tickSpacingQ96);",
+  "new": "const aligned = exact;"
+ },
+ {
+  "name": "equal to clearing allowed",
+  "old": "if (aligned <= c.clearingPriceQ96)",
+  "new": "if (aligned < c.clearingPriceQ96)"
+ },
+ {
+  "name": "clearing check dropped",
+  "old": "if (aligned <= c.clearingPriceQ96)",
+  "new": "if (false)"
+ },
+ {
+  "name": "floor check dropped",
+  "old": "if (aligned < c.floorPriceQ96)",
+  "new": "if (false)"
+ },
+ {
+  "name": "floor boundary",
+  "old": "if (aligned < c.floorPriceQ96)",
+  "new": "if (aligned <= c.floorPriceQ96)"
+ },
+ {
+  "name": "wrong unit conversion",
+  "old": "const exact = (d.maxPricePerToken! * c.q96) / c.tokenUnit;",
+  "new": "const exact = (d.maxPricePerToken! * c.q96);"
+ },
+ {
+  "name": "abstain still bids",
+  "old": "if (d.action === \"abstain\") return { kind: \"none\", why: \"the agent abstained\" };",
+  "new": ""
+ },
+ {
+  "name": "floor tick check dropped",
+  "old": "if (c.floorPriceQ96 % c.tickSpacingQ96 !== 0n) throw new Error(\"the floor price is not a multiple of the tick spacing\");",
+  "new": ""
+ },
+ {
+  "name": "mandate clamp sneaked in",
+  "old": "return { kind: \"bid\", maxPriceQ96: aligned, amountTinybar: d.amountTinybar! };",
+  "new": "return { kind: \"bid\", maxPriceQ96: aligned, amountTinybar: d.amountTinybar! > 1000000000000n ? 1000000000000n : d.amountTinybar! };"
+ },
+ {
+  "name": "retry reason dropped",
+  "old": "const retry = previousError ? `\\n\\nYour previous answer was rejected: ${previousError}\\nAnswer again with one valid JSON object.` : \"\";",
+  "new": "const retry = \"\";"
+ },
+ {
+  "name": "promptView keeps sources",
+  "old": "  delete f.sources;\n",
+  "new": "\n"
+ },
+ {
+  "name": "promptView keeps earliest transactions",
+  "old": "const { earliestTransactions: _e, latestTransactions: _l, funderHistories, ...rest } = h;",
+  "new": "const { latestTransactions: _l, funderHistories, ...rest } = h;"
+ },
+ {
+  "name": "promptView keeps latest transactions",
+  "old": "const { earliestTransactions: _e, latestTransactions: _l, funderHistories, ...rest } = h;",
+  "new": "const { earliestTransactions: _e, funderHistories, ...rest } = h;"
+ },
+ {
+  "name": "promptView does not slim funder histories",
+  "old": "[k, slim(v)]",
+  "new": "[k, v]"
+ },
+ {
+  "name": "promptView drops funder histories",
+  "old": "if (!funderHistories) return rest;",
+  "new": "return rest;"
+ }
 ]
