@@ -19,7 +19,10 @@
 
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { encodeAbiParameters, encodeDeployData, keccak256, parseAbi, parseAbiParameters, parseEventLogs, toHex, type Abi } from "viem";
+import { createWalletClient, encodeAbiParameters, encodeDeployData, http, keccak256, namehash, parseAbi, parseAbiParameters, parseEventLogs, toHex, type Abi } from "viem";
+import { sepolia } from "viem/chains";
+import { publicClient as sepoliaPublic } from "../../ens/src/client.js";
+import { permissionedResolverAbi } from "../../ens/src/abi.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { getIssuerAccount, getWalletClient, publicClient as hederaPublicRaw } from "../../hedera/src/client.js";
 import { bondErc20Abi } from "../../hedera/src/abi.js";
@@ -40,11 +43,11 @@ const save = (patch: Record<string, string>) => writeFileSync(STATE, JSON.string
 
 // Economics: 5 whole NGB (6 decimals) at a floor of 0.1 HBAR per token. Prices below are tinybar per RAW unit (1e6 raw = 1 token).
 const TOKEN_UNIT = 1_000_000n;
-const SUPPLY_RAW = 5_000_000n;
+const SUPPLY_RAW = BigInt(process.env.AUCTION_SUPPLY_RAW ?? "5000000");
 const TICK = Q96 / 10n; // 1 tinybar per raw unit would be Q96; the tick is a tenth of that
 const FLOOR = TICK * 100n; // ≈ 10 tinybar per raw unit = 0.1 HBAR per token
 const GAS_BID = 900_000n;
-const AUCTION_BLOCKS = 80n; // divides 10,000,000 evenly (125,000 per block); see evenSteps
+const AUCTION_BLOCKS = BigInt(process.env.AUCTION_BLOCKS ?? "80"); // must divide 10,000,000 evenly; see evenSteps
 
 const mirrorAbi = parseAbi([
   "function isAuthorized(address) view returns (bool)",
@@ -60,13 +63,13 @@ const agents = () => ({
 });
 
 /** Authorise (or revoke) an address on the compliance mirror through the threshold-attestation path. */
-async function attest(who: `0x${string}`, tag: string, authorized: boolean) {
+async function attest(who: `0x${string}`, tag: string, authorized: boolean, realNode?: `0x${string}`) {
   const mirror = need("MIRROR_ADDRESS");
   const op = getIssuerAccount();
   const wallet = getWalletClient();
   const block = await publicClient.getBlock();
   const value = {
-    node: keccak256(toHex(`boxbond:${tag}`)),
+    node: realNode ?? keccak256(toHex(`boxbond:${tag}`)),
     owner: who,
     authorized,
     kyc: "verified",
@@ -74,7 +77,7 @@ async function attest(who: `0x${string}`, tag: string, authorized: boolean) {
     accreditationExpiry: "2027-03-01",
     lockupUntil: "2026-01-01",
     lockupUntilTimestamp: 1767225600n,
-    nameExpiry: 1835740800n,
+    nameExpiry: realNode ? 1803859200n : 1835740800n, // the real names expire 2027-03-01
     attestedAt: block.timestamp,
   } as const;
   const threshold = Number(await publicClient.readContract({ address: mirror, abi: mirrorAbi, functionName: "attestationThreshold" }));
@@ -303,8 +306,157 @@ async function revoke() {
   await attest(op.address, "seller", false);
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------
+// Second run: the fast path, the CCIP window, a bid at the clearing price, and a stuck claim.
+// ---------------------------------------------------------------------------------------------------------------
+
+const ist = () => new Date().toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour12: false }) + " IST";
+const mandateMirrorAbi = parseAbi([
+  "function mandateOf(address) view returns (bool set, uint256 maxPrice, uint256 maxExposure)",
+  "function appliedAtOf(address) view returns (uint256)",
+  "function submitAttestation((bytes32 node, address owner, bool valid, uint256 maxPrice, uint256 maxExposure, uint256 attestedAt) a, bytes[] signatures)",
+]);
+const nodeOf = (label: string) => namehash(`${label}.namegate.eth`);
+
+/** Change an agent's mandate on the mandate mirror through its threshold-attestation path (the fast, more centralised path). */
+async function attestMandate(label: string, owner: `0x${string}`, maxPrice: bigint, maxExposure: bigint) {
+  const mirror = need("MANDATE_MIRROR_ADDRESS");
+  const wallet = getWalletClient();
+  const op = getIssuerAccount();
+  const block = await publicClient.getBlock();
+  const value = { node: nodeOf(label), owner, valid: true, maxPrice, maxExposure, attestedAt: block.timestamp } as const;
+  const threshold = Number(await publicClient.readContract({ address: mirror, abi: parseAbi(["function attestationThreshold() view returns (uint256)"]), functionName: "attestationThreshold" }));
+  const keys = [need("ATTESTATION_SIGNER_1_KEY"), need("ATTESTATION_SIGNER_2_KEY"), need("ATTESTATION_SIGNER_3_KEY")].slice(0, threshold);
+  const signed = await Promise.all(keys.map(async (k) => {
+    const acct = privateKeyToAccount(normalizePrivateKey(k, "ATTESTATION_SIGNER_KEY"));
+    const signature = await acct.signTypedData({
+      domain: { name: "BoxBondMandateMirror", version: "1", chainId: 296, verifyingContract: mirror },
+      types: { MandateAttestation: [
+        { name: "node", type: "bytes32" }, { name: "owner", type: "address" }, { name: "valid", type: "bool" },
+        { name: "maxPrice", type: "uint256" }, { name: "maxExposure", type: "uint256" }, { name: "attestedAt", type: "uint256" } ] },
+      primaryType: "MandateAttestation",
+      message: value,
+    });
+    return { address: acct.address.toLowerCase(), signature };
+  }));
+  signed.sort((x, y) => (x.address < y.address ? -1 : 1));
+  const o = await report(`attest mandate ${label}: maxPrice ${maxPrice}, maxExposure ${maxExposure} (${ist()})`, () =>
+    wallet.writeContract({ address: mirror, abi: mandateMirrorAbi, functionName: "submitAttestation", args: [value, signed.map((x) => x.signature)], account: op, chain: undefined, gas: 400_000n }));
+  if (o.status !== "success") throw new Error("mandate attestation reverted");
+  const [set, p, e] = await publicClient.readContract({ address: mirror, abi: mandateMirrorAbi, functionName: "mandateOf", args: [owner] });
+  console.log(`         mirror.mandateOf(${label}) = set ${set}, maxPrice ${p}, maxExposure ${e} (read back)`);
+  if (p !== maxPrice || e !== maxExposure) throw new Error("mirror does not show the attested mandate");
+}
+
+const sepoliaMandateAbi = [
+  { type: "function", name: "quote", stateMutability: "view", inputs: [{ name: "label", type: "string" }], outputs: [{ type: "uint256" }] },
+  { type: "function", name: "publish", stateMutability: "payable", inputs: [{ name: "label", type: "string" }], outputs: [{ type: "bytes32" }] },
+] as const;
+
+/** The human changes the mandate in ENS (their own key) and publishes it; CCIP carries it to Hedera. */
+async function humanSets(label: string, humanEnv: string, maxPrice: string, maxExposure: string) {
+  const human = privateKeyToAccount(normalizePrivateKey(need(humanEnv), humanEnv));
+  const wallet = createWalletClient({ account: human, chain: sepolia, transport: http(process.env.SEPOLIA_RPC_URL) });
+  const resolver = need("ISSUER_RESOLVER_ADDRESS");
+  const beacon = need("MANDATE_BEACON_ADDRESS");
+  const node = nodeOf(label);
+  const go = async (what: string, fn: () => Promise<`0x${string}`>) => {
+    let hash: `0x${string}` | undefined;
+    for (let i = 0; i < 12 && !hash; i++) {
+      try { hash = await fn(); } catch (e) { if (!/in-flight transaction limit/i.test((e as Error).message ?? "")) throw e; await new Promise((r) => setTimeout(r, 6000)); }
+    }
+    if (!hash) throw new Error(`${what} refused`);
+    await sepoliaPublic.waitForTransactionReceipt({ hash });
+    console.log(`OK       ${what}  tx ${hash}`);
+  };
+  await go(`${label}: human writes mandate.max-price=${maxPrice}`, () => wallet.writeContract({ address: resolver, abi: permissionedResolverAbi, functionName: "setText", args: [node, "mandate.max-price", maxPrice], chain: sepolia, account: human }));
+  await go(`${label}: human writes mandate.max-exposure=${maxExposure}`, () => wallet.writeContract({ address: resolver, abi: permissionedResolverAbi, functionName: "setText", args: [node, "mandate.max-exposure", maxExposure], chain: sepolia, account: human }));
+  const fee = await sepoliaPublic.readContract({ address: beacon, abi: sepoliaMandateAbi, functionName: "quote", args: [label] });
+  await go(`${label}: human publishes the mandate over CCIP (${ist()})`, () => wallet.writeContract({ address: beacon, abi: sepoliaMandateAbi, functionName: "publish", args: [label], value: fee + fee / 5n, chain: sepolia, account: human }));
+}
+
+async function window() {
+  const { a, b } = agents();
+  const mirror = need("MANDATE_MIRROR_ADDRESS");
+  const mandateOfAgent = async (x: `0x${string}`) => (await publicClient.readContract({ address: mirror, abi: mandateMirrorAbi, functionName: "mandateOf", args: [x] }))[1];
+  await waitForBlock(BigInt(state().startBlock!) + 1n);
+  console.log(`auction open ${ist()}; mandates on the mirror: lendera ${await mandateOfAgent(a.account.address)}, lenderb ${await mandateOfAgent(b.account.address)} tinybar per token`);
+  const res: Record<string, Sent> = {};
+
+  // 1. a bid inside the mandate, to have something in the auction.
+  res.aFirst = await bidAs("a", "in-mandate bid (max 3x floor, 2 tinybar-million)", FLOOR * 3n, 2_000_000n);
+
+  // 2. a bid at the floor: the clearing price is the floor, so the auction refuses it (and the hook passed it).
+  res.aAtClearing = await bidAs("a", "bid at the clearing price (max = floor)", FLOOR, 1_000_000n);
+
+  // 3. the FAST path: lower lendera's price cap by attestation; the very next bid sees the new cap.
+  await attestMandate("lendera", a.account.address, 15_000_000n, 300_000_000n);
+  res.aAboveNewCap = await bidAs("a", "bid above the attested cap (max 3x floor, cap now 1.5x)", FLOOR * 3n, 1_000_000n);
+  res.aWithinNewCap = await bidAs("a", "bid within the attested cap (max 1.5x floor)", FLOOR + FLOOR / 2n, 1_000_000n);
+
+  // 4. the SLOW path: the human lowers lenderb's cap in ENS and publishes; until CCIP delivers, the old cap still applies.
+  const publishedAt = Date.now();
+  await humanSets("lenderb", "HUMAN_B_PRIVATE_KEY", "12000000", "100000000");
+  res.bDuringWindow = await bidAs("b", `bid at the OLD cap, ${Math.round((Date.now() - publishedAt) / 1000)} s after the human lowered it in ENS`, FLOOR * 2n, 1_000_000n);
+  const deadline = Date.now() + 28 * 60_000;
+  while ((await mandateOfAgent(b.account.address)) !== 12_000_000n) {
+    if (Date.now() > deadline) throw new Error("the lowered mandate did not arrive in 28 minutes");
+    await new Promise((r) => setTimeout(r, 20_000));
+  }
+  const lag = Math.round((Date.now() - publishedAt) / 1000);
+  console.log(`the lowered mandate reached the Hedera mirror ${lag} s after the human published it (${ist()})`);
+  res.bAfterWindow = await bidAs("b", "the same bid after delivery (max 2x floor, cap now 1.2x)", FLOOR * 2n, 1_000_000n);
+  const hook = state().hook as `0x${string}`;
+  console.log(`hook exposure: lendera ${await publicClient.readContract({ address: hook, abi: hookAbi, functionName: "spent", args: [a.account.address] })}, lenderb ${await publicClient.readContract({ address: hook, abi: hookAbi, functionName: "spent", args: [b.account.address] })} tinybar`);
+  save({ windowLagSeconds: String(lag), windowTxs: JSON.stringify(Object.fromEntries(Object.entries(res).map(([k, v]) => [k, { hash: v.hash, ok: v.ok, revert: v.revert }]))) });
+}
+
+async function settle2() {
+  const auction = state().auction as `0x${string}`;
+  const bond = need("BOND_ADDRESS");
+  const op = getIssuerAccount();
+  const wallet = getWalletClient();
+  const { a, b } = agents();
+  await waitForBlock(BigInt(state().endBlock!) + 1n);
+  const cp = await send("checkpoint", () => wallet.writeContract({ address: auction, abi: auctionAbi, functionName: "checkpoint", account: op, chain: undefined, gas: 600_000n }));
+  if (!cp.ok) throw new Error("checkpoint reverted");
+  console.log(`final clearing price ${await publicClient.readContract({ address: auction, abi: auctionAbi, functionName: "clearingPrice" })} (floor ${FLOOR})`);
+  const logs = await publicClient.getContractEvents({ address: auction, abi: auctionAbi, eventName: "BidSubmitted", fromBlock: BigInt(state().startBlock!) - 5n });
+  const bids = logs.map((l) => ({ id: l.args.id as bigint, who: (l.args.owner as string).toLowerCase() === a.account.address.toLowerCase() ? ("a" as const) : ("b" as const) }));
+  console.log(`bids that got in: ${bids.map((x) => `${x.id}(${x.who === "a" ? "lendera" : "lenderb"})`).join(", ")}`);
+  const w = (who: "a" | "b") => walletFromEnv(who === "a" ? "LENDER_A_PRIVATE_KEY" : "LENDER_B_PRIVATE_KEY");
+  for (const x of bids) {
+    const ww = w(x.who);
+    await send(`exitBid ${x.id}`, () => ww.client.writeContract({ address: auction, abi: auctionAbi, functionName: "exitBid", args: [x.id], account: ww.account, chain: undefined, gas: 400_000n }));
+  }
+  const bal = (x: `0x${string}`) => publicClient.readContract({ address: bond, abi: bondErc20Abi, functionName: "balanceOf", args: [x] }) as Promise<bigint>;
+  // The stuck claim, on the real bond: lenderb loses compliance between bid and claim (by attestation: the fast, centralised path).
+  const lenderbBid = bids.find((x) => x.who === "b")!;
+  await attest(b.account.address, "lenderb", false, nodeOf("lenderb"));
+  const before = await bal(auction);
+  const stuck = await send(`claimTokens ${lenderbBid.id} while lenderb is revoked`, () => w("b").client.writeContract({ address: auction, abi: auctionAbi, functionName: "claimTokens", args: [lenderbBid.id], account: w("b").account, chain: undefined, gas: 1_500_000n }));
+  console.log(`stuck claim: ok=${stuck.ok}; auction NGB ${before} → ${await bal(auction)}; lenderb NGB ${await bal(b.account.address)} (tokens stay in the auction)`);
+  await attest(b.account.address, "lenderb", true, nodeOf("lenderb"));
+  await send(`claimTokens ${lenderbBid.id} after re-authorising lenderb`, () => w("b").client.writeContract({ address: auction, abi: auctionAbi, functionName: "claimTokens", args: [lenderbBid.id], account: w("b").account, chain: undefined, gas: 1_500_000n }));
+  for (const x of bids.filter((y) => y.who === "a")) {
+    const ww = w("a");
+    await send(`claimTokens ${x.id} (lendera)`, () => ww.client.writeContract({ address: auction, abi: auctionAbi, functionName: "claimTokens", args: [x.id], account: ww.account, chain: undefined, gas: 1_500_000n }));
+  }
+  await send("sweepCurrency", () => wallet.writeContract({ address: auction, abi: auctionAbi, functionName: "sweepCurrency", account: op, chain: undefined, gas: 400_000n }));
+  await send("sweepUnsoldTokens", () => wallet.writeContract({ address: auction, abi: auctionAbi, functionName: "sweepUnsoldTokens", account: op, chain: undefined, gas: 1_500_000n }));
+  console.log(`NGB (raw): lendera ${await bal(a.account.address)}, lenderb ${await bal(b.account.address)}, seller ${await bal(op.address)}, auction ${await bal(auction)}`);
+}
+
+/** Put the demo mandates back: lendera by attestation, lenderb by the human in ENS. */
+async function restore() {
+  const { a } = agents();
+  await attestMandate("lendera", a.account.address, 30_000_000n, 300_000_000n);
+  await humanSets("lenderb", "HUMAN_B_PRIVATE_KEY", "20000000", "100000000");
+}
+
 const stage = process.argv[2];
-const table: Record<string, () => Promise<unknown>> = { prepare, plan, wait: waitReady, ready: async () => void (await ready()), open, bids, settle, revoke };
+const table: Record<string, () => Promise<unknown>> = { prepare, plan, wait: waitReady, ready: async () => void (await ready()), open, bids, settle, revoke, window, settle2, restore };
 if (!table[stage]) {
   console.error(`Usage: npm run box:auction -- ${Object.keys(table).join("|")}`);
   process.exit(1);

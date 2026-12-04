@@ -80,6 +80,7 @@
     "box:register-agents": "node --env-file=.env --import tsx box/scripts/31-register-agents.ts",
     "box:hand-mandates": "node --env-file=.env --import tsx box/scripts/33-hand-mandates-to-humans.ts",
     "box:register-venues": "node --env-file=.env --import tsx box/scripts/34-register-venues.ts",
+    "box:regrant-check": "node --env-file=.env --import tsx box/scripts/36-issuer-regrant-check.ts",
     "box:auction": "node --env-file=.env --import tsx box/scripts/32-bond-auction.ts"
   },
   "dependencies": {
