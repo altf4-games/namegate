@@ -96,6 +96,11 @@ function renderReceipt() {
   add(el("p", "line faint", "The chip signs batches of receipts. It proves which chip signed, not that the buyers are honest."));
   add(el("hr"));
 
+  add(el("h2", "", "Registered agents"));
+  CONFIG.agents.forEach((a) => add(line(a.name, `ERC-8004 id ${a.id}`)));
+  add(el("p", "line faint", `Hedera testnet registry ${shortId(CONFIG.registry)}. A registration says who the agent is, not that it is trustworthy.`));
+  add(el("hr"));
+
   add(el("h2", "", "Batches the chip signed"));
   if (v.batches.length === 0) add(el("p", "line faint", "none in the latest messages"));
   v.batches.slice(0, 6).forEach((b, i) => add(line(`#${b.nonce}  ${b.receipts} receipt${b.receipts === 1 ? "" : "s"}  ${istTime(b.at)}`, `${hbar(b.totalTinybar)} HBAR`, i > 3 ? "ink-2" : i > 1 ? "ink-1" : "")));

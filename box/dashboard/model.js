@@ -10,6 +10,8 @@ export const CONFIG = {
   ekHash: "0xa5e8aca1ee5dff1a0b1a0d482e68588fe92a8bc9b5a053c1db4ff26062ab97b9",
   topic: "0.0.11724077",
   box: "https://dane-profound-arguably.ngrok-free.app",
+  agents: [{ name: "box", id: 251 }, { name: "lendera", id: 250 }, { name: "lenderb", id: 249 }],
+  registry: "0x8004A818BFB912233c491871b3d84c89A494BD9e",
   heartbeatS: 300,
   missedBeats: 2,
 };
