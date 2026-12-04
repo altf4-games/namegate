@@ -19,4 +19,39 @@ export const SELECTORS = {
   "scheduleSeq": "0x0e3e5839", // scheduleSeq()
   "pledgedTo": "0xca1f0c49", // pledgedTo(bytes32)
   "ekVerifiedAt": "0x67345f1d", // ekVerifiedAt(bytes32)
+  "submitBid": "0x140fe8ee", // submitBid(uint256,uint128,address,bytes)
+  "clearingPrice": "0x32a0f2d7", // clearingPrice()
+  "floorPrice": "0x9363c812", // floorPrice()
+  "tickSpacing": "0xd0c93a7c", // tickSpacing()
+  "startBlock": "0x48cd4cb1", // startBlock()
+  "endBlock": "0x083c6323", // endBlock()
+  "currencyRaised": "0x998ba4fc", // currencyRaised()
+  "nextBidId": "0xdc269049", // nextBidId()
+  "validationHook": "0x8134f027", // validationHook()
+  "totalCommitted": "0x1d3231d4", // totalCommitted()
+  "revenueLimit": "0xe8735fe4", // revenueLimit()
+  "revenueMultipleBps": "0xd1b7180a", // revenueMultipleBps()
+  "spent": "0x1e6a41ea", // spent(address)
+  "mandateOf": "0x3304fb83", // mandateOf(address)
+};
+
+// Error selector to signature.
+export const ERRORS = {
+  "0x5d73cdc5": "ValidationHookCallFailed(bytes)",
+  "0x5f259e52": "BidMustBeAboveClearingPrice()",
+  "0xd76fb50f": "TickPriceNotAtBoundary()",
+  "0xeffaea80": "AuctionNotStarted()",
+  "0x5f0ae8b5": "AuctionIsOver()",
+  "0x5cd54361": "AuctionSoldOut()",
+  "0xc8731608": "BidAmountTooSmall()",
+  "0x2c5211c6": "InvalidAmount()",
+  "0xa37fb9e3": "InvalidBidUnableToClear()",
+  "0xae9d6dc2": "InvalidBidPriceTooHigh(uint256,uint256)",
+  "0x47bc3c04": "TickPriceNotIncreasing()",
+  "0x11ce47fb": "PriceAboveMandate(uint256,uint256)",
+  "0xc1c54c79": "ExposureAboveMandate(uint256,uint256)",
+  "0xd021d36d": "AboveRevenueLimit(uint256,uint256)",
+  "0x3a1c1545": "NotEligible(address)",
+  "0x11397c4a": "NoMandate(address)",
+  "0x113b199f": "SenderNotOwner(address,address)",
 };
