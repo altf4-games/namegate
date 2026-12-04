@@ -17,6 +17,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { createPricer } from "./pricing.js";
 import { CostLedger } from "./costs.js";
 import { hederaRateSource } from "./rateHedera.js";
+import { retry } from "./retry.js";
 
 const need = (n: string) => {
   const v = process.env[n];
@@ -82,35 +83,37 @@ if (process.env.BOX_TREASURY_KEY) {
 if (process.env.BOX_TREASURY_KEY) {
   void (async () => {
     try {
-      const key = process.env.BOX_TREASURY_KEY as string;
-      const mirror = process.env.MIRROR_NODE_ORIGIN ?? "https://testnet.mirrornode.hedera.com";
-      const accountId = process.env.BOX_TREASURY_ACCOUNT ?? (await accountIdForEvmAddress(mirror, privateKeyToAccount(key as `0x${string}`).address));
-      const client = hederaClient({ network: "testnet", accountId, privateKeyHex: key });
-      const topicFile = join(dir, "hcs-topic.txt");
-      let topic = process.env.BOX_HCS_TOPIC ?? (existsSync(topicFile) ? readFileSync(topicFile, "utf8").trim() : "");
-      if (!topic) {
-        topic = await createLedgerTopic(client, key, "Box Bond revenue ledger: paid requests, settled batches, heartbeats");
-        writeFileSync(topicFile, topic + "\n");
-        console.log(`created HCS topic ${topic}`);
-      }
-      info.hcsTopic = topic;
-      const publisher = new HcsPublisher(hederaSink(client, topic), join(dir, "hcs-posted.ndjson"), (l) => console.log(l));
-      let busy = false;
-      const publish = async () => {
-        if (busy) return;
-        busy = true;
-        try {
-          await publisher.publishPending(ledgerEvents(ledger, process.env.BOND_SERVICER_ADDRESS, costs.all()));
-        } finally {
-          busy = false;
+      await retry(async () => {
+        const key = process.env.BOX_TREASURY_KEY as string;
+        const mirror = process.env.MIRROR_NODE_ORIGIN ?? "https://testnet.mirrornode.hedera.com";
+        const accountId = process.env.BOX_TREASURY_ACCOUNT ?? (await accountIdForEvmAddress(mirror, privateKeyToAccount(key as `0x${string}`).address));
+        const client = hederaClient({ network: "testnet", accountId, privateKeyHex: key });
+        const topicFile = join(dir, "hcs-topic.txt");
+        let topic = process.env.BOX_HCS_TOPIC ?? (existsSync(topicFile) ? readFileSync(topicFile, "utf8").trim() : "");
+        if (!topic) {
+          topic = await createLedgerTopic(client, key, "Box Bond revenue ledger: paid requests, settled batches, heartbeats");
+          writeFileSync(topicFile, topic + "\n");
+          console.log(`created HCS topic ${topic}`);
         }
-      };
-      setInterval(() => void publish(), 20_000);
-      setInterval(() => {
-        const batches = ledger.batches();
-        publisher.heartbeat({ pendingReceipts: ledger.pending().length, lastBatchNonce: batches.length ? batches[batches.length - 1].nonce : null }).catch((e) => console.log(`heartbeat failed: ${(e as Error).message}`));
-      }, 300_000);
-      console.log(`publishing the ledger to HCS topic ${topic} as ${accountId}`);
+        info.hcsTopic = topic;
+        const publisher = new HcsPublisher(hederaSink(client, topic), join(dir, "hcs-posted.ndjson"), (l) => console.log(l));
+        let busy = false;
+        const publish = async () => {
+          if (busy) return;
+          busy = true;
+          try {
+            await publisher.publishPending(ledgerEvents(ledger, process.env.BOND_SERVICER_ADDRESS, costs.all()));
+          } finally {
+            busy = false;
+          }
+        };
+        setInterval(() => void publish(), 20_000);
+        setInterval(() => {
+          const batches = ledger.batches();
+          publisher.heartbeat({ pendingReceipts: ledger.pending().length, lastBatchNonce: batches.length ? batches[batches.length - 1].nonce : null }).catch((e) => console.log(`heartbeat failed: ${(e as Error).message}`));
+        }, 300_000);
+        console.log(`publishing the ledger to HCS topic ${topic} as ${accountId}`);
+      }, { attempts: 120, delayMs: 10_000, onFail: (e, n) => console.log(`HCS start-up try ${n} failed (the network may not be up yet): ${e.message}`) });
     } catch (e) {
       console.log(`HCS publishing is off: ${(e as Error).message}`);
     }
