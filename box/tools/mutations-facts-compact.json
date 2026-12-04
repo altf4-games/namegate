@@ -1,0 +1,20 @@
+[
+ {"name":"recent receipts not limited","old":"recentReceipts: checked.slice(-RECENT_RECEIPTS),","new":"recentReceipts: checked,"},
+ {"name":"recent receipts are the oldest","old":"recentReceipts: checked.slice(-RECENT_RECEIPTS),","new":"recentReceipts: checked.slice(0, RECENT_RECEIPTS),"},
+ {"name":"every receipt counted as agreeing","old":"agreeing: checked.filter(agrees).length,","new":"agreeing: checked.length,"},
+ {"name":"disagreeing receipts not listed","old":"notAgreeing: checked.filter((r) => !agrees(r))","new":"notAgreeing: []"},
+ {"name":"agreement ignores the payer debit","old":"r.onLedger.payerAmountTinybar === `-${r.amountTinybar}` && ","new":""},
+ {"name":"agreement ignores the servicer credit","old":" && r.onLedger.servicerAmountTinybar === r.amountTinybar;",
+  "new":";"},
+ {"name":"agreement ignores the result","old":"r.onLedger.result === \"SUCCESS\" && ","new":""},
+ {"name":"topic always read complete","old":"const topicReadComplete = next === null;","new":"const topicReadComplete = true;"},
+ {"name":"receipt queries listed individually again","old":"`${m}/api/v1/transactions/${mirrorTxId(r.paymentTx)}`, \"mirror: payment transactions of the revenue receipts\")","new":"`${m}/api/v1/transactions/${mirrorTxId(r.paymentTx)}`)"},
+ {"name":"group digest ignores the answers","old":"lines.push(`${url} ${sha256(r.text)}`);","new":"lines.push(`${url}`);"},
+ {"name":"group digest not sorted-stable","old":"sha256([...lines].sort().join(\"\\n\"))","new":"sha256(\"\")"},
+ {"name":"batch list not limited","old":"recent: events.slice(-RECENT_BATCHES),","new":"recent: events,"},
+ {"name":"batch total ignores a field","old":"toOperatorTinybar: sum(\"toOperator\"),","new":"toOperatorTinybar: \"0\","},
+ {"name":"first batch time is the last","old":"firstAtS: times.length ? Math.min(...times) : null,","new":"firstAtS: times.length ? Math.max(...times) : null,"},
+ {"name":"price conversion truncates","old":"((BigInt(x) * unit + q96 / 2n) / q96)","new":"((BigInt(x) * unit) / q96)"},
+ {"name":"price conversion skips the token unit","old":"((BigInt(x) * unit + q96 / 2n) / q96)","new":"((BigInt(x) + q96 / 2n) / q96)"},
+ {"name":"raw transaction lists published again","old":"      transfersWithBorrowerAccounts: touchingRelated,","new":"      transfersWithBorrowerAccounts: touchingRelated, earliestTransactions: early.transactions,"}
+]

@@ -1,0 +1,8 @@
+[
+ {"name":"group accounts not expanded to all","old":"return accounts.map((account) => {","new":"return accounts.slice(0, 1).map((account) => {"},
+ {"name":"group reason not shared","old":"reason: (o.reason as string).slice(0, MAX_REASON_CHARS) };","new":"reason: \"\" };"},
+ {"name":"duplicate across groups allowed","old":"if (seen.has(account)) throw new Error(`payerAssessments lists ${account} twice`);","new":""},
+ {"name":"unknown account in a group allowed","old":"if (typeof account !== \"string\" || !known.has(account)) throw","new":"if (typeof account !== \"string\") throw"},
+ {"name":"empty group allowed","old":"if (!Array.isArray(accounts) || accounts.length === 0) throw","new":"if (!Array.isArray(accounts)) throw"},
+ {"name":"independent flag ignored for groups","old":"independent: o.independent as boolean,","new":"independent: true,"}
+]

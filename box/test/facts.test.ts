@@ -269,3 +269,12 @@ test("the auction's prices are also given in the mandate's unit, tinybar per who
   assert.equal(f.auction.pricesPerTokenTinybar.tickSpacing, "100000");
   assert.match(f.auction.pricesPerTokenTinybar.unit, /tinybar per whole token/);
 });
+
+test("a receipt disagrees with the ledger if the payer was debited a different amount, or the payment did not succeed, even when the servicer was credited the claimed amount", async () => {
+  const r = bigTopic(3);
+  (r["/api/v1/transactions/0.0.5-2000-1"] as { transactions: Array<{ transfers: Array<{ amount: number }> }> }).transactions[0].transfers[0].amount = -999;
+  (r["/api/v1/transactions/0.0.5-2000-2"] as { transactions: Array<{ result: string }> }).transactions[0].result = "INSUFFICIENT_PAYER_BALANCE";
+  const f = (await gatherFacts(CFG, chain, recWith(r), 5000)) as { revenue: { ledgerCheck: { agreeing: number; notAgreeing: Array<{ id: string }> } } };
+  assert.deepEqual(f.revenue.ledgerCheck.notAgreeing.map((x) => x.id), ["r1", "r2"]);
+  assert.equal(f.revenue.ledgerCheck.agreeing, 1);
+});
