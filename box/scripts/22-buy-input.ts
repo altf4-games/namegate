@@ -75,4 +75,5 @@ async function main() {
   console.log("cost:", JSON.stringify(r.cost));
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+// The Hedera client keeps sockets open, so exit explicitly once the work is done.
+main().then(() => process.exit(process.exitCode ?? 0), (e) => { console.error(e); process.exit(1); });
