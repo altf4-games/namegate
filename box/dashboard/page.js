@@ -1,5 +1,8 @@
 import { CONFIG, readChain, readTopic, deriveView, istTime, istStamp, clock, hbar, shortId } from "./model.js";
 import { draw } from "./dots.js";
+import { mountShell } from "./shell.js";
+
+mountShell("coupon");
 
 const $ = (id) => document.getElementById(id);
 const COLORS = { green: "#62d26f", amber: "#f0a030", red: "#e5483a", grey: "#9aa095" };
