@@ -4,17 +4,25 @@ import { toFunctionSelector } from "viem";
 // @ts-expect-error plain JS module shared with the browser
 import * as M from "../dashboard/model.js";
 // @ts-expect-error plain JS module
-import { SELECTORS } from "../dashboard/selectors.js";
+import { SELECTORS, ERRORS } from "../dashboard/selectors.js";
+import { readFileSync } from "node:fs";
 import { presenceFrom as tsPresence } from "../src/presence.js";
 import { servicerAbi } from "../src/servicer.js";
 
-test("every selector the page uses is the selector of a getter in the servicer ABI or the trust signatures", () => {
-  const sigs: Record<string, string> = { pledgedTo: "pledgedTo(bytes32)", ekVerifiedAt: "ekVerifiedAt(bytes32)" };
-  for (const [name, sel] of Object.entries(SELECTORS) as Array<[string, string]>) {
-    const sig = sigs[name] ?? `${name}()`;
-    assert.equal(sel, toFunctionSelector(sig), name);
-    if (!sigs[name]) assert.ok(servicerAbi.some((x: any) => x.type === "function" && x.name === name), `${name} is not in the servicer ABI`);
-  }
+// Every selector and error the pages use is checked against the compiled ABIs of the real contracts (Foundry artifacts in
+// box/out, which is not committed: run `forge build` first).
+const artifact = (file: string, name: string) => JSON.parse(readFileSync(new URL(`../out/${file}/${name}.json`, import.meta.url), "utf8")).abi as Array<{ type: string; name: string; inputs: Array<{ type: string }> }>;
+const ABIS = [artifact("BondServicer.sol", "BondServicer"), artifact("TpmTrust.sol", "TpmTrust"), artifact("ContinuousClearingAuction.sol", "ContinuousClearingAuction"), artifact("RevenueBackedHook.sol", "RevenueBackedHook"), artifact("MandateMirror.sol", "MandateMirror")].flat();
+const sigOf = (x: { name: string; inputs: Array<{ type: string }> }) => `${x.name}(${x.inputs.map((i) => i.type).join(",")})`;
+
+test("every selector the pages use belongs to a function of one of the deployed contracts", () => {
+  const fns = new Map(ABIS.filter((x) => x.type === "function").map((x) => [toFunctionSelector(sigOf(x)), x.name]));
+  for (const [name, sel] of Object.entries(SELECTORS) as Array<[string, string]>) assert.equal(fns.get(sel), name, `${name} ${sel}`);
+});
+
+test("every error the pages decode is an error of one of the deployed contracts or the CCA's hook wrapper", () => {
+  const errs = new Set(ABIS.filter((x) => x.type === "error").map((x) => sigOf(x)));
+  for (const sig of Object.values(ERRORS) as string[]) assert.ok(errs.has(sig), sig);
 });
 
 test("calldata is the selector alone, or the selector and a left-padded bytes32", () => {
