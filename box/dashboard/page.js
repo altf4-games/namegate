@@ -167,11 +167,26 @@ function renderSlot() {
   else { led.className = "led"; text.textContent = "box never seen on the ledger"; }
 }
 
+let quote = null;
+
+async function loadQuote() {
+  const boxBase = location.hostname.endsWith("ngrok-free.app") ? "" : CONFIG.box;
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(`${boxBase}/info`, { cache: "no-store", headers: { "ngrok-skip-browser-warning": "1" }, signal: ctl.signal });
+    quote = r.ok ? await r.json() : null;
+  } catch {
+    quote = null;
+  } finally {
+    clearTimeout(t);
+  }
+  if (view) { view = { ...view, quote }; renderReceipt(); }
+}
+
 async function load() {
   try {
     const [chain, events] = await Promise.all([readChain(fetch), readTopic(fetch)]);
-    const boxBase = location.hostname.endsWith("ngrok-free.app") ? "" : CONFIG.box;
-    const quote = await fetch(`${boxBase}/info`, { cache: "no-store", headers: { "ngrok-skip-browser-warning": "1" } }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     view = deriveView(chain, events, quote, Math.floor(Date.now() / 1000));
     loadError = null;
     renderSign();
@@ -180,6 +195,7 @@ async function load() {
     loadError = e.message;
   }
   renderSlot();
+  loadQuote();
 }
 
 setInterval(() => { if (view) { renderSign(); renderSlot(); } }, 1000);

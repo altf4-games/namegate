@@ -27,7 +27,8 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 480px)
 .tag { margin: 0 0 30px; font-size: 14px; color: #aab0a6; max-width: 52ch; }
 .ask { margin: 0 0 6px; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: #8d938a; }
 .sign { display: block; max-width: 100%; }
-#verdict { margin-bottom: 18px; }
+#verdict { margin-bottom: 18px; min-height: 64px; }
+#clock { min-height: 64px; }
 .label { margin: 14px 0 0; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: #8d938a; }
 .gauge { display: grid; grid-template-columns: repeat(40, 1fr); gap: 3px; margin-top: 22px; }
 .gauge i { display: block; aspect-ratio: 1 / 1.7; background: var(--off); }
