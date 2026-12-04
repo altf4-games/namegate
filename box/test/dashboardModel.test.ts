@@ -1,0 +1,131 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { toFunctionSelector } from "viem";
+// @ts-expect-error plain JS module shared with the browser
+import * as M from "../dashboard/model.js";
+// @ts-expect-error plain JS module
+import { SELECTORS } from "../dashboard/selectors.js";
+import { presenceFrom as tsPresence } from "../src/presence.js";
+import { servicerAbi } from "../src/servicer.js";
+
+test("every selector the page uses is the selector of a getter in the servicer ABI or the trust signatures", () => {
+  const sigs: Record<string, string> = { pledgedTo: "pledgedTo(bytes32)", ekVerifiedAt: "ekVerifiedAt(bytes32)" };
+  for (const [name, sel] of Object.entries(SELECTORS) as Array<[string, string]>) {
+    const sig = sigs[name] ?? `${name}()`;
+    assert.equal(sel, toFunctionSelector(sig), name);
+    if (!sigs[name]) assert.ok(servicerAbi.some((x: any) => x.type === "function" && x.name === name), `${name} is not in the servicer ABI`);
+  }
+});
+
+test("calldata is the selector alone, or the selector and a left-padded bytes32", () => {
+  assert.equal(M.callData("reserve"), SELECTORS.reserve);
+  const d = M.callData("pledgedTo", "0xabcd");
+  assert.equal(d, SELECTORS.pledgedTo + "0".repeat(60) + "abcd");
+  assert.equal(d.length, 10 + 64);
+});
+
+test("a result word decodes to a bigint and a short result is an error", () => {
+  assert.equal(M.word("0x" + "0".repeat(63) + "5"), 5n);
+  assert.equal(M.word("0x" + "f".repeat(64) + "00"), (1n << 256n) - 1n);
+  assert.throws(() => M.word("0x12"), /short/);
+});
+
+const chainFixture = (o: Record<string, unknown> = {}) => ({ running: true, stalled: false, sweep: false, reserve: 50n, target: 100n, couponCount: 4n, couponsDone: 1n, nextCouponAt: 1_000n, ...o });
+
+test("the verdict says what the contract says, most final state first", () => {
+  assert.equal(M.verdictOf(chainFixture({ couponsDone: 4n })), "MATURED");
+  assert.equal(M.verdictOf(chainFixture({ running: false, couponsDone: 0n })), "NOT STARTED");
+  assert.equal(M.verdictOf(chainFixture({ running: false, couponsDone: 2n })), "STOPPED");
+  assert.equal(M.verdictOf(chainFixture({ stalled: true })), "STALLED");
+  assert.equal(M.verdictOf(chainFixture({ sweep: true })), "SWEEP");
+  assert.equal(M.verdictOf(chainFixture({ reserve: 100n })), "COVERED");
+  assert.equal(M.verdictOf(chainFixture({ reserve: 99n })), "SHORT");
+  assert.equal(M.verdictOf(chainFixture({ couponCount: 0n, running: false, couponsDone: 0n })), "NOT STARTED");
+});
+
+test("presence in the page gives the same answer as the presence reader the project tests", () => {
+  const cases: Array<[number[], number]> = [[[], 100], [[100, 400], 450], [[100], 100 + 600], [[100], 100 + 601], [[100, 5000, 20], 5100]];
+  for (const [seen, now] of cases) {
+    const a = M.presenceFrom(seen, now);
+    const b = tsPresence(seen, now);
+    assert.equal(a.status, b.status);
+    if (a.status !== "never-seen") assert.equal(a.lastSeen, (b as any).lastSeen);
+  }
+});
+
+const ev = (consensusS: number, body: unknown) => ({ consensusS, sequence: 1, body });
+
+test("the view lists batches, revenue and costs from the topic, counts distinct payers, and measures the countdown and the shortfall", () => {
+  const events = [
+    ev(990, { type: "batch", nonce: 7, receipts: 3, totalTinybar: "3061641" }),
+    ev(980, { type: "revenue", payer: "0.0.1", amountTinybar: "1020547" }),
+    ev(970, { type: "revenue", payer: "0.0.1", amountTinybar: "1020547" }),
+    ev(960, { type: "revenue", payer: "0.0.2", amountTinybar: "1020547" }),
+    ev(950, { type: "cost", counterparty: "api.rhizo.reza.dev", amount: "2000", asset: "0.0.429274" }),
+    ev(940, { type: "heartbeat" }),
+    ev(930, null),
+  ];
+  const v = M.deriveView(chainFixture(), events, { price: 1 }, 1_000);
+  assert.equal(v.verdict, "SHORT");
+  assert.equal(v.presence.status, "online");
+  assert.equal(v.batches.length, 1);
+  assert.equal(v.batches[0].totalTinybar, 3061641n);
+  assert.equal(v.revenue.length, 3);
+  assert.equal(v.distinctPayers, 2);
+  assert.deepEqual(v.costs, [{ at: 950, counterparty: "api.rhizo.reza.dev", amount: "2000", asset: "0.0.429274" }]);
+  assert.equal(v.secondsToCoupon, 0);
+  assert.equal(v.shortfall, 50n);
+  const idle = M.deriveView(chainFixture({ running: false, reserve: 500n }), [], null, 1_000);
+  assert.equal(idle.secondsToCoupon, null);
+  assert.equal(idle.shortfall, 0n);
+  assert.equal(idle.presence.status, "never-seen");
+  assert.equal(idle.quote, null);
+});
+
+test("times print in IST only, and the clock and HBAR formats are exact", () => {
+  assert.equal(M.istTime(0), "05:30:00 IST");
+  assert.equal(M.istTime(1_796_386_000), "17:36:40 IST"); // 2026-12-04T12:06:40Z
+  assert.equal(M.istStamp(1_796_386_000), "Fri 4 Dec, 17:36 IST");
+  assert.equal(M.istStamp(1_796_386_000 + 86_400 * 2), "Sun 6 Dec, 17:36 IST");
+  assert.equal(M.clock(754), "12:34");
+  assert.equal(M.clock(3725), "1:02:05");
+  assert.equal(M.clock(0), "00:00");
+  assert.equal(M.clock(-61), "-01:01");
+  assert.equal(M.hbar(100_000_000n), "1.0000");
+  assert.equal(M.hbar(31_565_911n), "0.3156"); // truncated, not rounded to .3157
+  assert.equal(M.hbar(-5n, 2), "-0.00");
+  assert.equal(M.hbar(250_000_000n, 0), "2");
+  assert.equal(M.shortId("0.0.11726429"), "0.0.11726429");
+  assert.equal(M.shortId("0x1349632fef7db1070061e5d76c3d2bcff52ecef6"), "0x134963…2ecef6");
+});
+
+test("readChain asks the mirror node for every getter and decodes the words", async () => {
+  const seen: string[] = [];
+  const values: Record<string, bigint> = { [SELECTORS.reserve]: 31_565_911n, [SELECTORS.target]: 100_000_000n, [SELECTORS.running]: 1n, [SELECTORS.pledgedTo]: 1n };
+  const fetchFn = async (url: string, init: any) => {
+    const body = JSON.parse(init.body);
+    seen.push(body.data.slice(0, 10));
+    const v = values[body.data.slice(0, 10)] ?? 0n;
+    return { ok: true, json: async () => ({ result: "0x" + v.toString(16).padStart(64, "0") }) };
+  };
+  const c = await M.readChain(fetchFn);
+  assert.equal(c.reserve, 31_565_911n);
+  assert.equal(c.target, 100_000_000n);
+  assert.equal(c.running, true);
+  assert.equal(c.stalled, false);
+  assert.equal(c.chipPledged, true);
+  assert.equal(c.chipVerifiedAt, 0);
+  assert.ok(seen.includes(SELECTORS.pledgedTo) && seen.includes(SELECTORS.ekVerifiedAt));
+  await assert.rejects(M.readChain(async () => ({ ok: false, status: 502 })), /502/);
+});
+
+test("the topic reader parses our JSON, skips anything else and leaves chunked messages as unreadable", async () => {
+  const b64 = (o: unknown) => Buffer.from(typeof o === "string" ? o : JSON.stringify(o)).toString("base64");
+  const msgs = [
+    { consensus_timestamp: "1796386000.123456789", sequence_number: 9, message: b64({ type: "heartbeat" }) },
+    { consensus_timestamp: "1796385000.000000001", sequence_number: 8, message: b64("not json") },
+    { consensus_timestamp: "1796384000.5", sequence_number: 7, message: b64({ type: "revenue" }), chunk_info: { total: 2, number: 1 } },
+  ];
+  const r = await M.readTopic(async (url: string) => ({ ok: true, json: async () => ({ messages: msgs }), _u: url }));
+  assert.deepEqual(r.map((x: any) => [x.consensusS, x.body?.type ?? null]), [[1796386000, "heartbeat"], [1796385000, null], [1796384000, null]]);
+});

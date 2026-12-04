@@ -17,7 +17,11 @@ import { privateKeyToAccount } from "viem/accounts";
 import { createPricer } from "./pricing.js";
 import { CostLedger } from "./costs.js";
 import { hederaRateSource } from "./rateHedera.js";
+import express from "express";
 import { retry } from "./retry.js";
+import { discounted, rescueDiscount, sampledState } from "./solvency.js";
+import { createPublicClient, http } from "viem";
+import { servicerAbi } from "../src/servicer.js";
 
 const need = (n: string) => {
   const v = process.env[n];
@@ -43,13 +47,38 @@ const pricer = createPricer({
   fallbackTinybar,
   log: (l) => console.log(l),
 });
+// "Keep it solvent": when the servicer's reserve is short of the next coupon the price falls (solvency.ts). Without a servicer
+// address, or if the chain cannot be read, the plain price is quoted.
+const servicerAddress = process.env.BOND_SERVICER_ADDRESS as `0x${string}` | undefined;
+const chainReader = createPublicClient({ transport: http(process.env.HEDERA_RPC_URL ?? "https://testnet.hashio.io/api") });
+const servicerState = sampledState(
+  async () => {
+    const read = <T>(functionName: string) => chainReader.readContract({ address: servicerAddress!, abi: servicerAbi, functionName } as never) as Promise<T>;
+    const [running, reserve, target, nextCouponAt, period] = await Promise.all([read<boolean>("running"), read<bigint>("reserve"), read<bigint>("target"), read<bigint>("nextCouponAt"), read<bigint>("period")]);
+    return { running, reserve, target, nextCouponAt, period };
+  },
+  { log: (l) => console.log(l) },
+);
+const quote = async () => {
+  const q = await pricer.quote();
+  const st = servicerAddress ? await servicerState() : undefined;
+  if (!st) return q;
+  const r = rescueDiscount(st);
+  return {
+    tinybar: discounted(q.tinybar, r.discountBps),
+    basis: q.basis,
+    rescue: { discountBps: r.discountBps.toString(), fullPriceTinybar: q.tinybar.toString(), shortfallTinybar: r.shortfall.toString(), secondsToCoupon: r.secondsLeft.toString(), reserveTinybar: st.reserve.toString(), targetTinybar: st.target.toString(), why: r.why, sampledAtS: st.nowS.toString() },
+  };
+};
 const app = createApp({
   ledger,
   llm: llamaClient(process.env.LLM_URL ?? "http://127.0.0.1:8081"),
   payTo: need("PAY_TO"),
-  priceTinybar: () => pricer.quote(),
+  priceTinybar: quote,
   info,
 });
+// The public dashboard (static files; it reads the ledgers itself in the browser). DASHBOARD_DIR is where they were copied to.
+if (process.env.DASHBOARD_DIR) app.use("/dashboard", express.static(process.env.DASHBOARD_DIR, { index: "index.html", maxAge: 0 }));
 // Loopback only: the tunnel is the one way in.
 app.listen(port, "127.0.0.1", () => console.log(`box service on 127.0.0.1:${port}, ${ledger.pending().length} receipts pending`));
 

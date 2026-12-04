@@ -176,3 +176,49 @@ test("a dynamic price is what the 402 asks for and what /info reports", async ()
   assert.equal(required.accepts[0].amount, "20087716");
   server.close(); fac.close();
 });
+
+test("a rescue discount is reported by /info next to the price the 402 asks for, and a quote without one reports none", async () => {
+  const fac = await fakeFacilitator();
+  const mk = () => new Ledger(join(mkdtempSync(join(tmpdir(), "resc-")), "r.ndjson"), join(mkdtempSync(join(tmpdir(), "resc-")), "b.ndjson"));
+  const rescue = { discountBps: "3000", fullPriceTinybar: "1000000", shortfallTinybar: "50", why: "reserve short" };
+  const withRescue = createApp({ ledger: mk(), llm: echo, payTo: "0.0.99", priceTinybar: async () => ({ tinybar: 700_000n, basis: "exchange-rate", rescue }), facilitatorUrl: fac.url, log: () => {} });
+  const plain = createApp({ ledger: mk(), llm: echo, payTo: "0.0.99", priceTinybar: async () => ({ tinybar: 1_000_000n, basis: "exchange-rate" }), facilitatorUrl: fac.url, log: () => {} });
+  const s1 = withRescue.listen(0, "127.0.0.1");
+  const s2 = plain.listen(0, "127.0.0.1");
+  await Promise.all([new Promise((r) => s1.once("listening", r)), new Promise((r) => s2.once("listening", r))]);
+  const url = (s: typeof s1) => `http://127.0.0.1:${(s.address() as { port: number }).port}`;
+  const a = (await (await fetch(`${url(s1)}/info`)).json()) as { payment: { amountTinybar: string }; rescue?: unknown };
+  assert.equal(a.payment.amountTinybar, "700000");
+  assert.deepEqual(a.rescue, rescue);
+  const res = await fetch(`${url(s1)}/v1/complete`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt: "hi", maxTokens: 8 }) });
+  assert.equal(JSON.parse(Buffer.from(res.headers.get("payment-required")!, "base64").toString("utf8")).accepts[0].amount, "700000");
+  const b = (await (await fetch(`${url(s2)}/info`)).json()) as { rescue?: unknown };
+  assert.equal("rescue" in b, false);
+  s1.close(); s2.close(); fac.close();
+});
+
+test("other origins may read /info and /health and nothing else: no CORS header or preflight answer on the paid route", async () => {
+  const fac = await fakeFacilitator();
+  const ledger = new Ledger(join(mkdtempSync(join(tmpdir(), "cors-")), "r.ndjson"), join(mkdtempSync(join(tmpdir(), "cors-")), "b.ndjson"));
+  const app = createApp({ ledger, llm: echo, payTo: "0.0.99", priceTinybar: "1000000", facilitatorUrl: fac.url, log: () => {} });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  for (const path of ["/info", "/health"]) {
+    const g = await fetch(`${base}${path}`);
+    assert.equal(g.headers.get("access-control-allow-origin"), "*", path);
+    const pre = await fetch(`${base}${path}`, { method: "OPTIONS", headers: { "access-control-request-headers": "ngrok-skip-browser-warning" } });
+    assert.equal(pre.status, 204, path);
+    assert.match(pre.headers.get("access-control-allow-headers") ?? "", /ngrok-skip-browser-warning/);
+    assert.equal(pre.headers.get("access-control-allow-methods"), "GET, OPTIONS");
+  }
+  const paid = await fetch(`${base}/v1/complete`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt: "hi", maxTokens: 8 }) });
+  assert.equal(paid.status, 402);
+  assert.equal(paid.headers.get("access-control-allow-origin"), null);
+  const preflightPaid = await fetch(`${base}/v1/complete`, { method: "OPTIONS" });
+  assert.notEqual(preflightPaid.status, 204);
+  assert.equal(preflightPaid.headers.get("access-control-allow-origin"), null);
+  const post = await fetch(`${base}/info`, { method: "POST" });
+  assert.equal(post.headers.get("access-control-allow-origin"), null);
+  server.close(); fac.close();
+});

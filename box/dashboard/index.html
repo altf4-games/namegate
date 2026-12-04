@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Box Bond: will the box make its next coupon?</title>
+<meta name="description" content="A PC with a TPM chip borrows money. This page reads its reserve, its coupon clock and its chip from the public ledgers.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 fill=%27%230f1211%27/%3E%3Crect x=%274%27 y=%274%27 width=%278%27 height=%278%27 fill=%27%23f0a030%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-verdict="loading">
+<main>
+  <section class="stage" aria-live="polite">
+    <canvas id="brand" class="sign brand"></canvas>
+    <p class="tag">A PC with a TPM chip took a loan. AI lenders set its rate in an auction. This page reads its reserve, its coupon clock and its chip from the public ledgers.</p>
+    <p class="ask">Will the box make its next coupon?</p>
+    <canvas id="verdict" class="sign"></canvas>
+    <p class="label" id="clock-label">next coupon in</p>
+    <canvas id="clock" class="sign"></canvas>
+    <div class="gauge" id="gauge" role="img" aria-label="reserve against the coupon due"></div>
+    <p class="gauge-note" id="gauge-note"></p>
+    <p class="plain" id="plain"></p>
+    <footer class="foot">
+      <a href="https://github.com/altf4-games/namegate/tree/agentic-markets" rel="noopener">Source, branch agentic-markets</a>
+      <span>All times IST</span>
+    </footer>
+  </section>
+
+  <section class="roll" aria-label="The box's receipt">
+    <div class="slot"><span class="led" id="led"></span><span class="slot-text" id="slot-text">reading the ledger</span></div>
+    <article class="paper" id="paper"><p class="line faint">warming up the print head</p></article>
+  </section>
+</main>
+<script type="module" src="page.js"></script>
+</body>
+</html>

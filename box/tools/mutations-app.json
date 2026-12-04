@@ -63,5 +63,15 @@
   "name": "slot never released",
   "old": "    res.on(\"close\", release);\n    res.on(\"finish\", release);\n",
   "new": ""
+ },
+ {
+  "name": "rescue never reported",
+  "old": "...(price.rescue ? { rescue: price.rescue } : {}),",
+  "new": ""
+ },
+ {
+  "name": "rescue always reported",
+  "old": "...(price.rescue ? { rescue: price.rescue } : {}),",
+  "new": "rescue: price.rescue ?? {},"
  }
 ]

@@ -1,0 +1,82 @@
+[
+ {
+  "name": "offline threshold off by one",
+  "old": "silentForS > cfg.heartbeatS * cfg.missedBeats",
+  "new": "silentForS >= cfg.heartbeatS * cfg.missedBeats"
+ },
+ {
+  "name": "matured needs more",
+  "old": "c.couponsDone >= c.couponCount",
+  "new": "c.couponsDone > c.couponCount"
+ },
+ {
+  "name": "covered when equal fails",
+  "old": "c.reserve >= c.target ? \"COVERED\"",
+  "new": "c.reserve > c.target ? \"COVERED\""
+ },
+ {
+  "name": "sweep ignored",
+  "old": "  if (c.sweep) return \"SWEEP\";\n",
+  "new": "\n"
+ },
+ {
+  "name": "stalled ignored",
+  "old": "  if (c.stalled) return \"STALLED\";\n",
+  "new": "\n"
+ },
+ {
+  "name": "hbar rounds",
+  "old": ".padStart(8, \"0\").slice(0, dp)",
+  "new": ".padStart(8, \"0\").slice(0, dp + 1)"
+ },
+ {
+  "name": "IST offset wrong in istTime",
+  "old": "const ist = new Date((unixS + 19_800) * 1000);\n  const p",
+  "new": "const ist = new Date((unixS + 18_000) * 1000);\n  const p"
+ },
+ {
+  "name": "shortfall always",
+  "old": "chain.target > chain.reserve ? chain.target - chain.reserve : 0n",
+  "new": "chain.target - chain.reserve"
+ },
+ {
+  "name": "countdown without running check",
+  "old": "chain.running ? Number(chain.nextCouponAt) - nowS : null",
+  "new": "Number(chain.nextCouponAt) - nowS"
+ },
+ {
+  "name": "distinct payers counts calls",
+  "old": "const payers = new Set(revenue.map((r) => r.payer));",
+  "new": "const payers = { size: revenue.length };"
+ },
+ {
+  "name": "chunked messages parsed",
+  "old": "if (!m.chunk_info || m.chunk_info.total === 1) {",
+  "new": "if (true) {"
+ },
+ {
+  "name": "word accepts short",
+  "old": "if (h.length < 64) throw",
+  "new": "if (false) throw"
+ },
+ {
+  "name": "calldata no padding",
+  "old": "hex32 = (h) => h.replace(/^0x/, \"\").padStart(64, \"0\")",
+  "new": "hex32 = (h) => h.replace(/^0x/, \"\")"
+ },
+ {
+  "name": "pledge read as verified",
+  "old": "chipPledged: pledged !== 0n",
+  "new": "chipPledged: verifiedAt !== 0n"
+ },
+ {
+  "name": "stopped state lost",
+  "old": "return c.couponsDone === 0n ? \"NOT STARTED\" : \"STOPPED\"",
+  "new": "return \"NOT STARTED\""
+ },
+ {
+  "name": "IST offset wrong in istStamp",
+  "old": "const ist = new Date((unixS + 19_800) * 1000);\n  const day",
+  "new": "const ist = new Date((unixS + 18_000) * 1000);\n  const day"
+ }
+]

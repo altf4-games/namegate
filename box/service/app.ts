@@ -13,7 +13,7 @@ export interface AppConfig {
   /** Account id that receives the payments: the servicer contract's account (0.0.x). */
   payTo: string;
   /** Price per request in tinybar: a fixed amount, or a function (the real server prices in US cents from the exchange-rate system contract). */
-  priceTinybar: string | (() => Promise<{ tinybar: bigint; basis: string }>);
+  priceTinybar: string | (() => Promise<{ tinybar: bigint; basis: string; rescue?: Record<string, unknown> }>);
   facilitatorUrl?: string;
   network?: `${string}:${string}`;
   maxConcurrent?: number;
@@ -61,7 +61,7 @@ export function createApp(cfg: AppConfig): Express {
     }
   });
 
-  const currentPrice = async () => {
+  const currentPrice = async (): Promise<{ tinybar: bigint; basis: string; rescue?: Record<string, unknown> }> => {
     if (typeof cfg.priceTinybar === "string") return { tinybar: BigInt(cfg.priceTinybar), basis: "fixed" };
     return cfg.priceTinybar();
   };
@@ -69,6 +69,16 @@ export function createApp(cfg: AppConfig): Express {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "8kb" }));
+  // The public dashboard may be served from another origin and reads /info and /health from the browser. Reading is all
+  // other origins get: the paid route answers no preflight and sends no CORS header.
+  app.use((req, res, next) => {
+    const readOnly = req.path === "/info" || req.path === "/health";
+    if (readOnly && (req.method === "GET" || req.method === "OPTIONS")) {
+      res.set({ "access-control-allow-origin": "*", "access-control-allow-methods": "GET, OPTIONS", "access-control-allow-headers": "ngrok-skip-browser-warning, content-type" });
+      if (req.method === "OPTIONS") return void res.sendStatus(204);
+    }
+    next();
+  });
 
   app.get("/", (_req, res) => res.redirect(302, "/info"));
   app.get("/health", (_req, res) => res.json({ ok: true, inFlight, pending: cfg.ledger.pending().length }));
@@ -78,6 +88,7 @@ export function createApp(cfg: AppConfig): Express {
       service: "box-bond compute",
       route: "POST /v1/complete",
       payment: { scheme: "exact", network, asset: "0.0.0", amountTinybar: price.tinybar.toString(), priceBasis: price.basis, payTo: cfg.payTo },
+      ...(price.rescue ? { rescue: price.rescue } : {}),
       limits: { maxPromptChars: MAX_PROMPT_CHARS, maxTokens: MAX_TOKENS },
       receipts: cfg.ledger.all().length,
       ...cfg.info,

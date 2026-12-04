@@ -1,0 +1,82 @@
+[
+ {
+  "name": "discount while not running",
+  "old": "if (!s.running || s.period <= 0n)",
+  "new": "if (s.period <= 0n)"
+ },
+ {
+  "name": "period zero allowed",
+  "old": "if (!s.running || s.period <= 0n)",
+  "new": "if (!s.running)"
+ },
+ {
+  "name": "discount when covered",
+  "old": "if (shortfall === 0n)",
+  "new": "if (false)"
+ },
+ {
+  "name": "shortfall wrong sign",
+  "old": "s.target > s.reserve ? s.target - s.reserve : 0n",
+  "new": "s.reserve > s.target ? s.reserve - s.target : 0n"
+ },
+ {
+  "name": "urgency inverted",
+  "old": "((s.period - left) * BPS) / s.period",
+  "new": "(left * BPS) / s.period"
+ },
+ {
+  "name": "overdue not clamped",
+  "old": "secondsLeft < 0n ? 0n : secondsLeft > s.period ? s.period : secondsLeft",
+  "new": "secondsLeft > s.period ? s.period : secondsLeft"
+ },
+ {
+  "name": "far-future not clamped",
+  "old": "secondsLeft < 0n ? 0n : secondsLeft > s.period ? s.period : secondsLeft",
+  "new": "secondsLeft < 0n ? 0n : secondsLeft"
+ },
+ {
+  "name": "max discount raised",
+  "old": "MAX_DISCOUNT_BPS = 7_000n",
+  "new": "MAX_DISCOUNT_BPS = 9_000n"
+ },
+ {
+  "name": "no step rounding",
+  "old": "(raw / STEP_BPS) * STEP_BPS",
+  "new": "raw"
+ },
+ {
+  "name": "rounds up",
+  "old": "(raw / STEP_BPS) * STEP_BPS",
+  "new": "((raw + STEP_BPS - 1n) / STEP_BPS) * STEP_BPS"
+ },
+ {
+  "name": "missing share ignored",
+  "old": "(MAX_DISCOUNT_BPS * missingBps * urgencyBps)",
+  "new": "(MAX_DISCOUNT_BPS * BPS * urgencyBps)"
+ },
+ {
+  "name": "discounted price wrong",
+  "old": "(priceTinybar * (BPS - discountBps)) / BPS",
+  "new": "(priceTinybar * discountBps) / BPS"
+ },
+ {
+  "name": "sampler never refreshes",
+  "old": "if (!held || held.bucket !== bucket) {",
+  "new": "if (!held) {"
+ },
+ {
+  "name": "sampler refreshes every call",
+  "old": "if (!held || held.bucket !== bucket) {",
+  "new": "if (true) {"
+ },
+ {
+  "name": "sampler uses live time",
+  "old": "state: { ...s, nowS: bucket * bucketS }",
+  "new": "state: { ...s, nowS }"
+ },
+ {
+  "name": "sampler drops stale state on failure",
+  "old": "        .catch((e) => log(`solvency state read failed: ${(e as Error).message}`))",
+  "new": "        .catch((e) => { held = undefined; log(`solvency state read failed: ${(e as Error).message}`); })"
+ }
+]

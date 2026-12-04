@@ -1,0 +1,11 @@
+[
+ {"name":"cors on every route","old":"const readOnly = req.path === \"/info\" || req.path === \"/health\";","new":"const readOnly = true;"},
+ {"name":"cors not on info","old":"req.path === \"/info\" || req.path === \"/health\"","new":"req.path === \"/health\""},
+ {"name":"cors not on health","old":"req.path === \"/info\" || req.path === \"/health\"","new":"req.path === \"/info\""},
+ {"name":"cors on POST","old":"(req.method === \"GET\" || req.method === \"OPTIONS\")","new":"(true)"},
+ {"name":"preflight not answered","old":"if (req.method === \"OPTIONS\") return void res.sendStatus(204);","new":""},
+ {"name":"preflight wrong status","old":"res.sendStatus(204)","new":"res.sendStatus(200)"},
+ {"name":"origin restricted","old":"\"access-control-allow-origin\": \"*\"","new":"\"access-control-allow-origin\": \"https://example.com\""},
+ {"name":"skip header not allowed","old":"\"ngrok-skip-browser-warning, content-type\"","new":"\"content-type\""},
+ {"name":"methods widened","old":"\"GET, OPTIONS\"","new":"\"GET, POST, OPTIONS\""}
+]
