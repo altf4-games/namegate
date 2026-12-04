@@ -74,6 +74,7 @@
     "box:servicer-revenue": "node --import tsx box/scripts/12-servicer-revenue.ts",
     "box:run-chain": "node --import tsx box/scripts/13-run-coupon-chain.ts",
     "box:register-agent": "node --env-file=.env --import tsx box/scripts/60-register-erc8004.ts",
+    "box:settle-arrears": "node --env-file=.env --import tsx box/scripts/16-settle-arrears.ts",
     "box:start-chain": "node --env-file=.env --import tsx box/scripts/15-start-coupon-chain.ts",
     "box:dry-vault": "node --import tsx box/scripts/14-dry-vault-recovery.ts",
     "box:x402-probe": "node --import tsx box/scripts/20-x402-probe.ts",
