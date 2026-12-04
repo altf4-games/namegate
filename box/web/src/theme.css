@@ -1,0 +1,25 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html { background: #0f1211; color: #cfd3cb; }
+body {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 15px;
+  line-height: 1.5;
+  background: #0f1211;
+  min-height: 100vh;
+}
+a { color: inherit; }
+a.tx { color: #f0a030; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a.tx:hover { color: #cfd3cb; }
+.mono { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+details[open] > summary .fold-mark { transform: rotate(90deg); }
+:focus-visible { outline: 2px solid #f0a030; outline-offset: 3px; }
+::selection { background: #f0a030; color: #0f1211; }
+@media (prefers-reduced-motion: no-preference) {
+  .wet { animation: wet 900ms ease-out both; }
+  @keyframes wet { from { opacity: 0; } to { opacity: 1; } }
+}
