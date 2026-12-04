@@ -1,5 +1,7 @@
 import { useState } from "react";
 import front from "../../../dashboard/img/front.png";
+import back from "../../../dashboard/img/back.png";
+import fan from "../../../dashboard/img/fan.png";
 import { Sign, TONE } from "../ui/led";
 import { Ask, Say, Caveat, Num, Loading, Failed } from "../ui/bits";
 import { Page, Paper, PLine, PRule, PH, PFaint, PLink, Chart } from "../ui/paper";
@@ -87,10 +89,17 @@ export function BoxPage() {
           <span className="text-[13px] text-dust">{price ? `priced in US cents from Hedera's exchange-rate contract${disc > 0 ? `, ${disc}% rescue discount` : ""}` : "the box did not answer"}</span>
         </div>
       </section>
-      <Say>A Dell OptiPlex sells small model completions over x402 on Hedera. Each paid call is a receipt; its TPM chip signs them in batches, and only a signed batch moves money into the bond's reserve.</Say>
+      <div className="grid items-start gap-6 sm:grid-cols-[minmax(0,1fr)_200px]">
+        <Say>A Dell OptiPlex sells small model completions over x402 on Hedera. Each paid call is a receipt; its TPM chip signs them in batches, and only a signed batch moves money into the bond's reserve.</Say>
+        <figure className="flex max-w-[240px] flex-col gap-2 sm:max-w-none">
+          <img src={fan} alt="The box's blower fan, rendered as LED dots" className="w-full" />
+          <figcaption className="text-[12px] text-dust">Its blower. A local model (Qwen2.5 1.5B on llama.cpp) answers each paid call.</figcaption>
+        </figure>
+      </div>
       <figure className="flex flex-col gap-2">
         <img src={front} alt="The front of the OptiPlex, rendered as LED dots" className="w-full" />
-        <figcaption className="text-[12px] text-dust">The box pays from its reserve. It does not have to be on for a coupon to be paid.</figcaption>
+        <img src={back} alt="The back of the OptiPlex, rendered as LED dots" className="w-full" />
+        <figcaption className="text-[12px] text-dust">Front and back of the box. The bond pays from its reserve: the box does not have to be on for a coupon to be paid.</figcaption>
       </figure>
       <Crowd revenue={v.revenue} batches={v.batches} costs={v.costs} />
       <Caveat>Most of these accounts are mine, including a wash-payment test that the chip signed like any other; the chip proves which machine signed, not that a buyer is independent. The lender agents trace the funding on the mirror node and say so.</Caveat>
