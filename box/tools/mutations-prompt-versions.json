@@ -1,0 +1,6 @@
+[
+ {"name":"v4 keeps the grouped shape","old":"const v4 = () => swap(swap(INSTRUCTIONS, V5_ASSESSMENT_SHAPE,","new":"const v4 = () => swap(swap(INSTRUCTIONS, V5_ASSESSMENT_SHAPE, V5_ASSESSMENT_SHAPE) || swap(INSTRUCTIONS, V5_ASSESSMENT_SHAPE,"},
+ {"name":"v3 keeps the chip sentence","old":"return swap(v4(), CHIP_SENTENCE, \"\");","new":"return v4();"},
+ {"name":"unknown version falls back to current","old":"throw new Error(`unknown prompt version ${version}`);","new":"return INSTRUCTIONS;"},
+ {"name":"unaware suffix ignored","old":"v.endsWith(\"-unaware\") ?","new":"false ?"}
+]

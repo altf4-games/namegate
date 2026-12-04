@@ -228,3 +228,18 @@ test("the prompt tells the model it may group accounts and that every payer must
   assert.ok(p.includes('"accounts"'));
   assert.ok(/every payer/i.test(p) && /exactly once/i.test(p));
 });
+
+test("older prompt versions are rebuilt exactly as they were, so logged cycles from before a prompt change still verify", () => {
+  const facts = { revenue: { totalsByPayer: {} } };
+  const v5 = buildPrompt(facts);
+  const v4 = buildPrompt(facts, undefined, "standard", "lender-v4");
+  const v3 = buildPrompt(facts, undefined, "standard", "lender-v3");
+  assert.equal(buildPrompt(facts, undefined, "standard", "lender-v5"), v5);
+  assert.ok(v4.includes('"payerAssessments": [ { "account": "0.0.x taken from the facts", "independent": true or false, "reason": "one or two sentences citing facts" } ],'));
+  assert.ok(v4.includes("Assess every payer that appears in the revenue facts. You have"));
+  assert.ok(!v4.includes('"accounts"') && !/exactly once/.test(v4));
+  assert.ok(v4.includes("The facts under borrower.chip"));
+  assert.ok(!v3.includes("borrower.chip"));
+  assert.equal(v3.replace("borrower or its issuer.", "borrower or its issuer. The facts under borrower.chip are what the chip's trust contract recorded about the chip that signs the receipts: whether its certificate was verified, whether it is pledged to this bond, and the result of re-running each challenger's credential audit. Weigh them as you see fit."), v4);
+  assert.throws(() => buildPrompt(facts, undefined, "standard", "lender-v1"), /unknown prompt version/);
+});

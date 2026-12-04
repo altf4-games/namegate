@@ -534,7 +534,7 @@ async function settleRival() {
     const owner = l.args.owner as `0x${string}`;
     if (!ours(owner)) throw new Error(`bid ${id} belongs to ${owner}, which this stage does not settle`);
     await send(`exitBid ${id} (rival)`, () => w.client.writeContract({ address: auction, abi: auctionAbi, functionName: "exitBid", args: [id], account: w.account, chain: undefined, gas: 400_000n }));
-    await send(`claimTokens ${id} (rival)`, () => w.client.writeContract({ address: auction, abi: auctionAbi, functionName: "claimTokens", args: [id], account: w.account, chain: undefined, gas: 1_500_000n }));
+    await send(`claimTokens ${id} (rival)`, () => w.client.writeContract({ address: auction, abi: auctionAbi, functionName: "claimTokens", args: [id], account: w.account, chain: undefined, gas: 1_000_000n })); // 600,000 ran out inside the token transfer (ERC20TransferFailed, 583,132 gas used)
   }
   await send("sweepCurrency", () => wallet.writeContract({ address: auction, abi: auctionAbi, functionName: "sweepCurrency", account: op, chain: undefined, gas: 400_000n }));
   await send("sweepUnsoldTokens", () => wallet.writeContract({ address: auction, abi: auctionAbi, functionName: "sweepUnsoldTokens", account: op, chain: undefined, gas: 1_500_000n }));

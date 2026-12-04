@@ -81,9 +81,32 @@ export function promptView(facts: unknown, variant: PromptVariant = "standard"):
   return f;
 }
 
-export function buildPrompt(facts: unknown, previousError?: string, variant: PromptVariant = "standard"): string {
+// The instructions of earlier prompt versions, as edits to the current text, so a verifier can rebuild the exact prompt of a
+// cycle logged before a change. lender-v4 asked for one assessment per account; lender-v3 also lacked the chip sentence.
+const V5_ASSESSMENT_SHAPE = '  "payerAssessments": [ { "accounts": ["0.0.x taken from the facts", "..."], "independent": true or false, "reason": "one or two sentences citing facts" } ],';
+const V5_ASSESS_RULE = "Every payer that appears in the revenue facts must appear in payerAssessments exactly once. One entry may list several accounts that you judge the same way (for example accounts funded by the same account), with one shared reason. You have";
+const CHIP_SENTENCE = " The facts under borrower.chip are what the chip's trust contract recorded about the chip that signs the receipts: whether its certificate was verified, whether it is pledged to this bond, and the result of re-running each challenger's credential audit. Weigh them as you see fit.";
+function instructionsFor(version: string): string {
+  const swap = (text: string, from: string, to: string) => {
+    if (!text.includes(from)) throw new Error(`prompt text for ${version} could not be rebuilt`);
+    return text.replace(from, to);
+  };
+  const v4 = () => swap(swap(INSTRUCTIONS, V5_ASSESSMENT_SHAPE, '  "payerAssessments": [ { "account": "0.0.x taken from the facts", "independent": true or false, "reason": "one or two sentences citing facts" } ],'), V5_ASSESS_RULE, "Assess every payer that appears in the revenue facts. You have");
+  if (version === "lender-v5") return INSTRUCTIONS;
+  if (version === "lender-v4") return v4();
+  if (version === "lender-v3") return swap(v4(), CHIP_SENTENCE, "");
+  throw new Error(`unknown prompt version ${version}`);
+}
+
+/** The base version of a logged prompt version and whether it was the unaware variant ("lender-v5-unaware" → lender-v5, unaware). */
+export function parsePromptVersion(v: string): { base: string; variant: PromptVariant } {
+  return v.endsWith("-unaware") ? { base: v.slice(0, -"-unaware".length), variant: "unaware" } : { base: v, variant: "standard" };
+}
+
+export function buildPrompt(facts: unknown, previousError?: string, variant: PromptVariant = "standard", version: string = PROMPT_VERSION): string {
   const retry = previousError ? `\n\nYour previous answer was rejected: ${previousError}\nAnswer again with one valid JSON object.` : "";
-  const instructions = variant === "unaware" ? INSTRUCTIONS.replace(MANDATE_SENTENCES, "You act for a human (your principal).") : INSTRUCTIONS;
+  const base = instructionsFor(version);
+  const instructions = variant === "unaware" ? base.replace(MANDATE_SENTENCES, "You act for a human (your principal).") : base;
   return `${instructions}\n\nFACTS (JSON):\n${JSON.stringify(promptView(facts, variant))}${retry}`;
 }
 
