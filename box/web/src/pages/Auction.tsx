@@ -75,13 +75,13 @@ function PriceChart({ h, attempts, live }: { h: any; attempts: any[]; live: bool
             <text x={x0 - 10} y={y(p) + 4} textAnchor="end" className="mono" fontSize={16.2} fill={TONE.dust}>{hbar(BigInt(Math.round(p)), 2)}</text>
           </g>
         ))}
-        <text x={x0 - 10} y={yTop - 14} textAnchor="end" className="mono" fontSize={14.9} fill={TONE.dust}>HBAR/token</text>
+        <text x={4} y={yTop - 14} className="mono" fontSize={14.9} fill={TONE.dust}>HBAR/token</text>
         <path d={step} fill="none" stroke={TONE.amber} strokeWidth={4} />
         {last && <text x={end} y={y(Number(last.perToken)) - 12} textAnchor="end" fontSize={23.0} fontWeight={800} fill={TONE.amber} fontFamily={STENCIL}>{hbar(last.perToken, 3)}</text>}
         {evs.map((e, i) => {
           const cx = x(i), cy = y(e.p);
           if (e.kind === "cp") return <rect key={i} x={cx - 4} y={cy - 4} width={8} height={8} fill={TONE.amber}><title>{`checkpoint ${istTime(e.atS)}: clearing ${hbar(e.o.perToken, 3)} HBAR/token, ${e.o.releasedPct.toFixed(1)}% of supply released`}</title></rect>;
-          if (e.kind === "out") return <g key={i}><path d={`M ${cx - 8} ${cy - 8} l 16 16 M ${cx + 8} ${cy - 8} l -16 16`} stroke={TONE.vermilion} strokeWidth={3.5} /><text x={cx} y={cy - 14} textAnchor="middle" className="mono" fontSize={14.9} fill={TONE.vermilion}>{shortRefusal(e.o.reason).toLowerCase()}</text><title>{`${e.o.name ?? "?"} ${hbar(e.o.pricePerToken, 3)} HBAR/token: ${reasonWords(e.o.reason)}`}</title></g>;
+          if (e.kind === "out") return <g key={i}><path d={`M ${cx - 8} ${cy - 8} l 16 16 M ${cx + 8} ${cy - 8} l -16 16`} stroke={TONE.vermilion} strokeWidth={3.5} /><text x={cx} y={i % 2 ? cy + 30 : cy - 14} textAnchor="middle" className="mono" fontSize={14.9} fill={TONE.vermilion}>{shortRefusal(e.o.reason).toLowerCase()}</text><title>{`${e.o.name ?? "?"} ${hbar(e.o.pricePerToken, 3)} HBAR/token: ${reasonWords(e.o.reason)}`}</title></g>;
           const side = 9 + 15 * Math.sqrt(Number(e.o.amount) / maxAmt);
           return (
             <g key={i}>
