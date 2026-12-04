@@ -51,16 +51,16 @@ const routes: Record<string, unknown> = {
   "/api/v1/accounts/0.0.900": { created_timestamp: "900.5", key: { _type: "ECDSA_SECP256K1" }, balance: { balance: 42 } },
   "/api/v1/accounts/0.0.901": { created_timestamp: "950.5", key: { _type: "ECDSA_SECP256K1" }, balance: { balance: 43 } },
   "/api/v1/accounts/0.0.800": { created_timestamp: "940.1", balance: { balance: 1 } },
-  "/api/v1/transactions?account.id=0.0.900&order=asc&limit=10": { transactions: [
+  "/api/v1/transactions?account.id=0.0.900&order=asc&limit=10&timestamp=gte:900.5": { transactions: [
     // funded by the issuer 0.0.11; 0.0.777 also received something; 0.0.98 is network plumbing with a non-zero amount
     tx("f1", "900.6", [["0.0.11", -5100], ["0.0.900", 5000], ["0.0.777", 100], ["0.0.98", 7], ["0.0.3", 0]]),
     // the payer SENT here, and a third party 0.0.779 also paid: neither is a funder of the payer
     tx("f1b", "900.7", [["0.0.900", -50], ["0.0.779", -10], ["0.0.778", 60]]),
   ] },
   "/api/v1/transactions?account.id=0.0.900&order=desc&limit=10": { transactions: [tx("a", "1000.1", [["0.0.900", -1000], ["0.0.300", 1000]])] },
-  "/api/v1/transactions?account.id=0.0.901&order=asc&limit=10": { transactions: [tx("f2", "950.6", [["0.0.800", -3000], ["0.0.901", 3000]])] },
+  "/api/v1/transactions?account.id=0.0.901&order=asc&limit=10&timestamp=gte:950.5": { transactions: [tx("f2", "950.6", [["0.0.800", -3000], ["0.0.901", 3000]])] },
   "/api/v1/transactions?account.id=0.0.901&order=desc&limit=10": { transactions: [tx("b", "1000.2", [["0.0.901", -2000], ["0.0.300", 2000]])] },
-  "/api/v1/transactions?account.id=0.0.800&order=asc&limit=10": { transactions: [tx("g", "940.2", [["0.0.11", -9000], ["0.0.800", 9000]])] },
+  "/api/v1/transactions?account.id=0.0.800&order=asc&limit=10&timestamp=gte:940.1": { transactions: [tx("g", "940.2", [["0.0.11", -9000], ["0.0.800", 9000]])] },
   "/api/v1/transactions?account.id=0.0.800&order=desc&limit=10": { transactions: [tx("g", "940.2", [["0.0.11", -9000], ["0.0.800", 9000]])] },
 };
 const fetched: string[] = [];

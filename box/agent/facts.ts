@@ -178,7 +178,9 @@ export async function gatherFacts(cfg: FactsConfig, chain: ChainReader, rec: Rec
   // Each payer's account history, and the history of whoever funded it, to a fixed depth.
   const history = async (account: string, depth: number): Promise<Record<string, unknown>> => {
     const info = await rec.json<{ created_timestamp: string; balance?: { balance: number }; key?: { _type: string } }>(`${m}/api/v1/accounts/${account}`);
-    const early = await rec.json<{ transactions: MirrorTx[] }>(`${m}/api/v1/transactions?account.id=${account}&order=asc&limit=${LIMITS.earliestTxPerAccount}`);
+    // The mirror node answers an ascending query with no timestamp bound with an empty list (seen 2026-12-04), so the
+    // search starts at the account's creation.
+    const early = await rec.json<{ transactions: MirrorTx[] }>(`${m}/api/v1/transactions?account.id=${account}&order=asc&limit=${LIMITS.earliestTxPerAccount}&timestamp=gte:${info.created_timestamp}`);
     const late = await rec.json<{ transactions: MirrorTx[] }>(`${m}/api/v1/transactions?account.id=${account}&order=desc&limit=${LIMITS.latestTxPerAccount}`);
     const view = (t: MirrorTx) => ({
       atS: tsS(t.consensus_timestamp),
