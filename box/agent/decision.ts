@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
  * fair price is, or how big a bid should be: those are the model's calls. The mandate is NOT applied here either: it is
  * enforced by the validation hook inside the auction, so a model that asks for more than its mandate is rejected on chain.
  */
-export const PROMPT_VERSION = "lender-v1";
+export const PROMPT_VERSION = "lender-v3";
 
 export interface Assessment {
   account: string;
@@ -50,11 +50,31 @@ Decide whether to bid, and if so the highest price per token and the amount, or 
   "payerAssessments": [ { "account": "0.0.x taken from the facts", "independent": true or false, "reason": "one or two sentences citing facts" } ],
   "reasoning": "your reasoning, citing the facts you relied on"
 }
-Assess every payer that appears in the revenue facts.`;
+Assess every payer that appears in the revenue facts. You have a small output budget and any thinking you do counts against it: keep your thinking short, then write the JSON, with each reason one or two short sentences and the reasoning under 150 words.`;
+
+/**
+ * What the model is shown: the facts without `sources` (the list of query hashes, for auditors, not for reading) and without each
+ * payer's raw transaction lists (what they say that matters to a lender is already in the payer's first funders, funder
+ * histories and transfers with borrower-related accounts). The complete facts stay in the log; this is a fixed function of them, so
+ * anyone can rebuild the prompt from the logged facts.
+ */
+export function promptView(facts: unknown): unknown {
+  const f = { ...(facts as Record<string, unknown>) };
+  delete f.sources;
+  const slim = (h: Record<string, unknown>): Record<string, unknown> => {
+    const { earliestTransactions: _e, latestTransactions: _l, funderHistories, ...rest } = h;
+    if (!funderHistories) return rest;
+    return { ...rest, funderHistories: Object.fromEntries(Object.entries(funderHistories as Record<string, Record<string, unknown>>).map(([k, v]) => [k, slim(v)])) };
+  };
+  if (f.payers && typeof f.payers === "object" && !Array.isArray(f.payers)) {
+    f.payers = Object.fromEntries(Object.entries(f.payers as Record<string, Record<string, unknown>>).map(([acct, h]) => [acct, slim(h)]));
+  }
+  return f;
+}
 
 export function buildPrompt(facts: unknown, previousError?: string): string {
   const retry = previousError ? `\n\nYour previous answer was rejected: ${previousError}\nAnswer again with one valid JSON object.` : "";
-  return `${INSTRUCTIONS}\n\nFACTS (JSON):\n${JSON.stringify(facts)}${retry}`;
+  return `${INSTRUCTIONS}\n\nFACTS (JSON):\n${JSON.stringify(promptView(facts))}${retry}`;
 }
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");

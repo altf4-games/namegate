@@ -1,4 +1,4 @@
-import { buildPrompt, parseDecision, sha256, toBid, type BidContext, type BidPlan, type Decision } from "./decision.js";
+import { buildPrompt, PROMPT_VERSION, parseDecision, sha256, toBid, type BidContext, type BidPlan, type Decision } from "./decision.js";
 import { DecisionLog, encodeFacts } from "./decisionLog.js";
 import { factsHash, payersOf } from "./facts.js";
 
@@ -84,7 +84,7 @@ export async function runLender(d: LenderDeps): Promise<LenderRun> {
   const plan: BidPlan | null = decision ? toBid(decision, bidContext(facts)) : null;
   const decisionMsg = await d.log.post({
     v: 1, type: "lender-decision", agent: d.agent, atS: d.now(), factsSequence: factsMsg.sequence, factsSha256: factsSha,
-    promptVersion: "lender-v1", promptSha256: promptSha, attempts,
+    promptVersion: PROMPT_VERSION, promptSha256: promptSha, attempts,
     modelOutput: accepted ? accepted.output.slice(0, 6000) : null,
     decision: decision ? JSON.parse(JSON.stringify(decision, replacer)) : null,
     trustedRevenue: decision ? trustedRevenue(facts, decision) : null,

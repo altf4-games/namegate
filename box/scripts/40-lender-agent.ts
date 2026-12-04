@@ -41,6 +41,9 @@ const need = (n: string) => {
 };
 const MIRROR = "https://testnet.mirrornode.hedera.com";
 const USDC = "0.0.429274";
+// nemotron-3-super-120b is a reasoning model and spends the seller's whole 4,096-token completion cap on reasoning when given the
+// facts (finish "length", empty answer, measured 2026-12-04 with 4 prompt sizes), so the non-reasoning model is the default.
+const DEFAULT_MODEL = "nvidia/nemotron-3.5-bolt";
 const STATE_DIR = fileURLToPath(new URL("../agent-state/", import.meta.url));
 
 async function main() {
@@ -90,8 +93,8 @@ async function main() {
     const facts = await gather();
     const key0 = PrivateKey.fromStringECDSA(keyHex.replace(/^0x/, ""));
     const x0 = new x402Client().register("hedera:*", new ClientScheme(createClientHederaSigner(acct.account, key0, { network: "hedera:testnet" }))).setSpendControls({ allowedAssets: [{ network: "hedera:testnet", asset: USDC, maxAmountPerPayment: "5000" }] });
-    const r = await buyInput({ pay: wrapFetchWithPayment(fetch, x0), costs: new CostLedger(join(STATE_DIR, `${name}-costs.ndjson`)), endpoint: process.env.MODEL_ENDPOINT ?? "https://api.rhizo.reza.dev/v1/chat/completions", model: process.env.MODEL ?? "nvidia/nemotron-3-super-120b", prompt: buildPrompt(facts), purpose: `${name} model-only probe`, maxTokens: 4000, allowed: { network: "hedera:testnet", asset: USDC, maxPerPayment: 5000n, budget: 200_000n } });
-    console.log(`payment ${r.cost.paymentTx}\nraw answer (${r.output.length} chars):\n${r.output}`);
+    const r = await buyInput({ pay: wrapFetchWithPayment(fetch, x0), costs: new CostLedger(join(STATE_DIR, `${name}-costs.ndjson`)), endpoint: process.env.MODEL_ENDPOINT ?? "https://api.rhizo.reza.dev/v1/chat/completions", model: process.env.MODEL ?? DEFAULT_MODEL, prompt: buildPrompt(facts), purpose: `${name} model-only probe`, maxTokens: Number(process.env.MAX_TOKENS ?? "4000"), allowed: { network: "hedera:testnet", asset: USDC, maxPerPayment: 5000n, budget: 200_000n } });
+    console.log(`payment ${r.cost.paymentTx}\nfinish ${r.meta.finishReason}, usage ${JSON.stringify(r.meta.usage)}\nraw answer (${r.output.length} chars):\n${r.output}`);
     try {
       const d = parseDecision(r.output, payersOf(facts));
       console.log("\nPARSED OK:", JSON.stringify(d, (_k, v) => (typeof v === "bigint" ? v.toString() : v), 1));
@@ -112,7 +115,7 @@ async function main() {
 
   const key = PrivateKey.fromStringECDSA(keyHex.replace(/^0x/, ""));
   const signer = createClientHederaSigner(acct.account, key, { network: "hedera:testnet" });
-  const model = process.env.MODEL ?? "nvidia/nemotron-3-super-120b";
+  const model = process.env.MODEL ?? DEFAULT_MODEL;
   const maxPer = 5000n;
   const x = new x402Client().register("hedera:*", new ClientScheme(signer)).setSpendControls({ allowedAssets: [{ network: "hedera:testnet", asset: USDC, maxAmountPerPayment: maxPer.toString() }] });
   const pay = wrapFetchWithPayment(fetch, x);
@@ -124,7 +127,7 @@ async function main() {
     log: new DecisionLog(agentSink(client, topic)),
     now: () => Math.floor(Date.now() / 1000),
     ask: async (prompt) => {
-      const r = await buyInput({ pay, costs, endpoint: process.env.MODEL_ENDPOINT ?? "https://api.rhizo.reza.dev/v1/chat/completions", model, prompt, purpose: `${name} lending decision`, maxTokens: 4000, allowed: { network: "hedera:testnet", asset: USDC, maxPerPayment: maxPer, budget: 200_000n } });
+      const r = await buyInput({ pay, costs, endpoint: process.env.MODEL_ENDPOINT ?? "https://api.rhizo.reza.dev/v1/chat/completions", model, prompt, purpose: `${name} lending decision`, maxTokens: Number(process.env.MAX_TOKENS ?? "4000"), allowed: { network: "hedera:testnet", asset: USDC, maxPerPayment: maxPer, budget: 200_000n } });
       return { output: r.output, model, paymentTx: r.cost.paymentTx };
     },
     bid: async ({ maxPriceQ96, amountTinybar }) => {

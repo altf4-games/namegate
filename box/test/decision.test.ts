@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPrompt, parseDecision, toBid, sha256, MAX_REASONING_CHARS, MAX_REASON_CHARS, type BidContext, type Decision } from "../agent/decision.js";
+import { buildPrompt, promptView, parseDecision, toBid, sha256, MAX_REASONING_CHARS, MAX_REASON_CHARS, type BidContext, type Decision } from "../agent/decision.js";
 
 const PAYERS = ["0.0.100", "0.0.200"];
 const assess = (a = "0.0.100", b = "0.0.200") => [
@@ -150,4 +150,28 @@ test("the instructions give no thresholds or rules about what makes revenue trus
 
 test("sha256 is the hex digest", () => {
   assert.equal(sha256("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+});
+
+test("the prompt view drops the sources and every raw transaction list, at every funder depth, and keeps what a lender reads", () => {
+  const tx = [{ atS: 1, kind: "CRYPTOTRANSFER" }];
+  const facts = {
+    schema: "s", sources: [{ ref: "x", sha256: "y" }], revenue: { total: 5 },
+    payers: {
+      "0.0.1": { createdAtS: 9, firstFunders: ["0.0.2"], transfersWithBorrowerAccounts: [{ account: "0.0.3" }], earliestTransactions: tx, latestTransactions: tx,
+        funderHistories: { "0.0.2": { firstFunders: ["0.0.4"], earliestTransactions: tx, latestTransactions: tx, funderHistories: { "0.0.4": { earliestTransactions: tx, firstFunders: [] } } } } },
+    },
+  };
+  const v = promptView(facts) as any;
+  assert.equal(v.sources, undefined);
+  assert.deepEqual(v.revenue, { total: 5 });
+  const p = v.payers["0.0.1"];
+  assert.deepEqual(p.firstFunders, ["0.0.2"]);
+  assert.deepEqual(p.transfersWithBorrowerAccounts, [{ account: "0.0.3" }]);
+  assert.equal(p.earliestTransactions, undefined);
+  assert.equal(p.latestTransactions, undefined);
+  assert.equal(p.funderHistories["0.0.2"].earliestTransactions, undefined);
+  assert.deepEqual(p.funderHistories["0.0.2"].firstFunders, ["0.0.4"]);
+  assert.equal(p.funderHistories["0.0.2"].funderHistories["0.0.4"].earliestTransactions, undefined);
+  assert.ok(facts.sources.length === 1 && (facts.payers["0.0.1"] as any).earliestTransactions.length === 1, "the input is not changed");
+  assert.ok(!buildPrompt(facts).includes('"sources"'));
 });

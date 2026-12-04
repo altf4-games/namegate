@@ -39,7 +39,7 @@ export interface Source {
 }
 
 /** How much history is fetched. These are sizes of the question, not judgements about the answer. */
-export const LIMITS = { hcsPages: 10, earliestTxPerAccount: 10, latestTxPerAccount: 10, funderDepth: 2 } as const;
+export const LIMITS = { hcsPages: 10, earliestTxPerAccount: 5, latestTxPerAccount: 5, funderDepth: 2 } as const;
 
 /** Accounts that appear in every transaction as network plumbing: fee collection and the consensus nodes. */
 const NETWORK_ACCOUNTS = new Set(["0.0.3", "0.0.4", "0.0.5", "0.0.6", "0.0.7", "0.0.8", "0.0.9", "0.0.98"]);

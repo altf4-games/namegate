@@ -22,6 +22,8 @@ export interface BuyInputOptions {
 export interface BoughtInput {
   output: string;
   cost: Cost;
+  /** What the seller said about how the completion ended (finish reason, token usage), for diagnosing an empty answer. Not part of the cost record. */
+  meta: { finishReason: string | null; usage: unknown };
 }
 
 /** The payment-response header an x402 seller sends back: base64 JSON with the settlement transaction and payer. */
@@ -65,7 +67,7 @@ export async function buyInput(o: BuyInputOptions): Promise<BoughtInput> {
   const res = await o.pay(o.endpoint, init);
   if (res.status !== 200) throw new Error(`the seller answered HTTP ${res.status} after payment was attempted: ${(await res.text()).slice(0, 200)}`);
   const settled = parsePaymentResponse(res.headers.get("payment-response"));
-  const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+  const json = (await res.json()) as { choices?: Array<{ message?: { content?: string }; finish_reason?: string }>; usage?: unknown };
   const output = json.choices?.[0]?.message?.content;
   if (typeof output !== "string") throw new Error("the seller's answer has no completion text");
 
@@ -84,5 +86,5 @@ export async function buyInput(o: BuyInputOptions): Promise<BoughtInput> {
     purpose: o.purpose,
   };
   o.costs.append(cost);
-  return { output, cost };
+  return { output, cost, meta: { finishReason: json.choices?.[0]?.finish_reason ?? null, usage: json.usage ?? null } };
 }
