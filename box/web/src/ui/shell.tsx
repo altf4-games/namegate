@@ -19,7 +19,7 @@ export const go = (key: string) => `#/${key === "loop" ? "" : key}`;
 
 function RouteLine({ current, status }: { current: string; status?: Partial<Record<StationKey, "ok" | "bad" | "wait">> }) {
   return (
-    <nav aria-label="Pages along the money's path" className="relative -mx-5 select-none overflow-x-auto px-5 md:mx-0 md:px-0">
+    <nav aria-label="Pages along the money's path" className="relative -mx-5 select-none overflow-x-auto overflow-y-hidden px-5 md:mx-0 md:px-0">
       <div className="min-w-[620px]">
       <div className="flex items-end justify-between gap-2 px-1 pb-1 font-mono text-[11px] uppercase tracking-[0.18em] text-dust">
         <span className="hidden sm:inline">from the auction →</span>

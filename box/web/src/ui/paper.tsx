@@ -49,7 +49,7 @@ export function Page({ stage, paper }: { stage: ReactNode; paper: ReactNode }) {
   return (
     <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]">
       <div className="flex min-w-0 flex-col gap-8">{stage}</div>
-      <aside className="min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto">{paper}</aside>
+      <aside className="min-w-0">{paper}</aside>
     </div>
   );
 }
