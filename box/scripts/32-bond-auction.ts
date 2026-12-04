@@ -29,6 +29,8 @@ import { bondErc20Abi } from "../../hedera/src/abi.js";
 import { normalizePrivateKey } from "../../shared/src/normalizePrivateKey.js";
 import { publicClient, report, mirrorRevertData, walletFromEnv } from "../src/chain.js";
 import { withGasPriceRetry } from "../src/gasRetry.js";
+import { AccountId, Hbar, TransferTransaction } from "@hashgraph/sdk";
+import { hederaClient } from "../service/hcsHedera.js";
 import { auctionAbi, factoryAbi, hookAbi, decodeAuctionRevert, evenSteps, CCA_FACTORY_TESTNET, Q96, exitPlan } from "../src/auction.js";
 
 const STATE = fileURLToPath(new URL("../auction-state.json", import.meta.url));
@@ -464,8 +466,84 @@ async function restore() {
   await humanSets("lenderb", "HUMAN_B_PRIVATE_KEY", "20000000", "100000000");
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Third run: a rival bidder pushes the clearing price above a lender's price cap, so that the only bids the auction would
+// accept are bids the hook must refuse. The rival, and the auction's own eligibility, are authorised through the fast,
+// more centralised attestation path (labelled as such in the notes); the lenders' mandates are the ones already on the mirror.
+// ---------------------------------------------------------------------------------------------------------------
+
+const RIVAL_FUND_HBAR = BigInt(process.env.RIVAL_FUND_HBAR ?? "5");
+const RIVAL_BID_TINYBAR = BigInt(process.env.RIVAL_BID_TINYBAR ?? "200000000"); // 2 HBAR for 5 tokens: a clearing price near 4x floor
+const rivalWallet = () => walletFromEnv("RIVAL_PRIVATE_KEY");
+
+/** Authorise the planned auction contract on the compliance mirror (fast path). */
+async function authoriseAuction() {
+  const planned = state().predictedAuction as `0x${string}` | undefined;
+  if (!planned) throw new Error("run plan first");
+  await attest(planned, "auction-run4", true);
+}
+
+/** Fund the rival from the operator account and give it compliance eligibility and a mandate (fast path). */
+async function rivalSetup() {
+  const op = getIssuerAccount();
+  const wallet = getWalletClient();
+  const rival = rivalWallet().account.address;
+  const have = await publicClient.getBalance({ address: rival });
+  if (have < RIVAL_FUND_HBAR * 10n ** 18n) {
+    // An EVM value transfer to an address that has no account yet reverted with INSUFFICIENT_GAS at 100,000 and at 400,000 gas, so
+    // the account is created the way the payer wallets were: an SDK transfer to the address's alias.
+    const tiny = Number(RIVAL_FUND_HBAR) * 1e8;
+    const client = hederaClient({ network: "testnet", accountId: "0.0.10369499", privateKeyHex: normalizePrivateKey(need("HEDERA_OPERATOR_KEY"), "HEDERA_OPERATOR_KEY") });
+    const tx = await new TransferTransaction().addHbarTransfer("0.0.10369499", Hbar.fromTinybars(-tiny)).addHbarTransfer(AccountId.fromEvmAddress(0, 0, rival), Hbar.fromTinybars(tiny)).execute(client);
+    const rc = await tx.getReceipt(client);
+    client.close();
+    console.log(`OK       fund the rival with ${RIVAL_FUND_HBAR} HBAR from the operator account (${rc.status.toString()})  tx ${tx.transactionId.toString()}`);
+  }
+  console.log(`rival ${rival} holds ${await publicClient.getBalance({ address: rival })} wei`);
+  await attest(rival, "rival", true);
+  await attestMandate("rival", rival, 60_000_000n, 300_000_000n); // up to 0.6 HBAR per token (6x floor), 3 HBAR in all
+}
+
+async function rivalBid() {
+  const auction = state().auction as `0x${string}`;
+  await waitForBlock(BigInt(state().startBlock!) + 1n);
+  const w = rivalWallet();
+  const r = await send(`rival: bid ${RIVAL_BID_TINYBAR} tinybar at a max of 6x floor`, () =>
+    w.client.writeContract({ address: auction, abi: auctionAbi, functionName: "submitBid", args: [FLOOR * 6n, RIVAL_BID_TINYBAR, w.account.address, "0x"], value: RIVAL_BID_TINYBAR * 10_000_000_000n, account: w.account, chain: undefined, gas: GAS_BID }),
+  );
+  console.log(`clearing price now ${await publicClient.readContract({ address: auction, abi: auctionAbi, functionName: "clearingPrice" })} (floor ${FLOOR}; lendera's cap is 3x floor, lenderb's 2x)`);
+  save({ rivalBidTx: r.hash });
+}
+
+/** After the end: checkpoint, the rival exits and claims, the seller sweeps. */
+async function settleRival() {
+  const auction = state().auction as `0x${string}`;
+  const bond = need("BOND_ADDRESS");
+  const op = getIssuerAccount();
+  const wallet = getWalletClient();
+  await waitForBlock(BigInt(state().endBlock!) + 1n);
+  const cp = await send("checkpoint", () => wallet.writeContract({ address: auction, abi: auctionAbi, functionName: "checkpoint", account: op, chain: undefined, gas: 600_000n }));
+  if (!cp.ok) throw new Error("checkpoint reverted");
+  console.log(`final clearing price ${await publicClient.readContract({ address: auction, abi: auctionAbi, functionName: "clearingPrice" })} (floor ${FLOOR})`);
+  const logs = await publicClient.getContractEvents({ address: auction, abi: auctionAbi, eventName: "BidSubmitted", fromBlock: BigInt(state().startBlock!) - 5n });
+  const w = rivalWallet();
+  const ours = (x: string) => x.toLowerCase() === w.account.address.toLowerCase();
+  console.log(`bids that got in: ${logs.map((l) => `${l.args.id}(${ours(l.args.owner as string) ? "rival" : (l.args.owner as string)})`).join(", ")}`);
+  for (const l of logs) {
+    const id = l.args.id as bigint;
+    const owner = l.args.owner as `0x${string}`;
+    if (!ours(owner)) throw new Error(`bid ${id} belongs to ${owner}, which this stage does not settle`);
+    await send(`exitBid ${id} (rival)`, () => w.client.writeContract({ address: auction, abi: auctionAbi, functionName: "exitBid", args: [id], account: w.account, chain: undefined, gas: 400_000n }));
+    await send(`claimTokens ${id} (rival)`, () => w.client.writeContract({ address: auction, abi: auctionAbi, functionName: "claimTokens", args: [id], account: w.account, chain: undefined, gas: 1_500_000n }));
+  }
+  await send("sweepCurrency", () => wallet.writeContract({ address: auction, abi: auctionAbi, functionName: "sweepCurrency", account: op, chain: undefined, gas: 400_000n }));
+  await send("sweepUnsoldTokens", () => wallet.writeContract({ address: auction, abi: auctionAbi, functionName: "sweepUnsoldTokens", account: op, chain: undefined, gas: 1_500_000n }));
+  const bal = (x: `0x${string}`) => publicClient.readContract({ address: bond, abi: bondErc20Abi, functionName: "balanceOf", args: [x] });
+  console.log(`NGB (raw): rival ${await bal(w.account.address)}, seller ${await bal(op.address)}, auction ${await bal(auction)}`);
+}
+
 const stage = process.argv[2];
-const table: Record<string, () => Promise<unknown>> = { prepare, plan, wait: waitReady, ready: async () => void (await ready()), open, bids, settle, revoke, window, settle2, restore };
+const table: Record<string, () => Promise<unknown>> = { prepare, plan, wait: waitReady, ready: async () => void (await ready()), open, bids, settle, revoke, window, settle2, restore, authorise: authoriseAuction, rival: rivalSetup, rivalbid: rivalBid, settlerival: settleRival };
 if (!table[stage]) {
   console.error(`Usage: npm run box:auction -- ${Object.keys(table).join("|")}`);
   process.exit(1);

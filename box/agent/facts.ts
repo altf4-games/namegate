@@ -42,23 +42,47 @@ export interface Source {
 }
 
 /** How much history is fetched. These are sizes of the question, not judgements about the answer. */
-export const LIMITS = { hcsPages: 10, earliestTxPerAccount: 5, latestTxPerAccount: 5, funderDepth: 2 } as const;
+/** The ledger topic also carries heartbeats and cost lines, so it is read to the end (a page is 100 messages) with a generous cap. */
+export const LIMITS = { hcsPages: 200, earliestTxPerAccount: 5, latestTxPerAccount: 5, funderDepth: 2 } as const;
 
 /** Accounts that appear in every transaction as network plumbing: fee collection and the consensus nodes. */
 const NETWORK_ACCOUNTS = new Set(["0.0.3", "0.0.4", "0.0.5", "0.0.6", "0.0.7", "0.0.8", "0.0.9", "0.0.98"]);
+
+/** How many of the newest settled batches are listed in full (the rest are in the totals; the source hash covers all of them). */
+export const RECENT_BATCHES = 5;
+
+/** How many of the newest receipts are listed in full; every receipt is still counted, summed and checked against the ledger. */
+export const RECENT_RECEIPTS = 20;
 
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 const tsS = (t: string) => Number(t.split(".")[0]);
 
 export class Recorder {
   readonly sources: Source[] = [];
+  private readonly groups = new Map<string, string[]>();
   constructor(private readonly fetchText: (url: string) => Promise<{ status: number; text: string }>) {}
 
-  async json<T>(url: string): Promise<T> {
+  /**
+   * With `group`, the query is not listed on its own: it joins a digest of the group (see `closeGroups`). Used for the one
+   * payment-transaction query per receipt, which would otherwise make the facts grow with every receipt.
+   */
+  async json<T>(url: string, group?: string): Promise<T> {
     const r = await this.fetchText(url);
-    this.sources.push({ ref: url, sha256: sha256(r.text) });
+    if (group) {
+      const lines = this.groups.get(group) ?? [];
+      lines.push(`${url} ${sha256(r.text)}`);
+      this.groups.set(group, lines);
+    } else {
+      this.sources.push({ ref: url, sha256: sha256(r.text) });
+    }
     if (Math.floor(r.status / 100) !== 2) throw new Error(`HTTP ${r.status} from ${url}`);
     return JSON.parse(r.text) as T;
+  }
+
+  /** Turns each group into one source: the number of queries, and the hash of the sorted "query answer-hash" lines. */
+  closeGroups(): void {
+    for (const [label, lines] of this.groups) this.sources.push({ ref: `${label}: ${lines.length} queries`, sha256: sha256([...lines].sort().join("\n")) });
+    this.groups.clear();
   }
 
   /** A chain read has no URL; it is recorded by what was asked and the hash of the JSON it returned. */
@@ -92,6 +116,30 @@ export function mirrorTxId(t: string): string {
   const [seconds, nanos] = (stamp ?? "").split(".");
   if (!account || !seconds || !nanos) throw new Error(`unreadable transaction id: ${t}`);
   return `${account}-${seconds}-${nanos}`;
+}
+
+/** The auction's Q96 prices converted to the unit a mandate and a bid answer use: tinybar per whole token (rounded to the nearest, since the Q96 prices are floor-truncated). */
+function perToken(a: Record<string, string>) {
+  const q96 = BigInt(a.q96);
+  const unit = BigInt(a.tokenUnitRaw);
+  const conv = (x: string) => ((BigInt(x) * unit + q96 / 2n) / q96).toString();
+  return { floor: conv(a.floorPriceQ96), clearing: conv(a.clearingPriceQ96), tickSpacing: conv(a.tickSpacingQ96 ?? "0"), unit: "tinybar per whole token, the unit of a mandate's maxPrice and of maxPricePerToken in an answer" };
+}
+
+type BatchEvent = Record<string, string | undefined>;
+function summariseBatches(events: BatchEvent[]) {
+  const sum = (k: string) => events.reduce((n, e) => n + BigInt(e[k] ?? 0), 0n).toString();
+  const times = events.map((e) => e.atS).filter((t): t is string => t !== undefined).map(Number);
+  return {
+    count: events.length,
+    attestedTinybar: sum("attested"),
+    creditedTinybar: sum("credited"),
+    toReserveTinybar: sum("toReserve"),
+    toOperatorTinybar: sum("toOperator"),
+    firstAtS: times.length ? Math.min(...times) : null,
+    lastAtS: times.length ? Math.max(...times) : null,
+    recent: events.slice(-RECENT_BATCHES),
+  };
 }
 
 const seenOnce = (xs: string[]) => [...new Set(xs)];
@@ -157,17 +205,22 @@ export async function gatherFacts(cfg: FactsConfig, chain: ChainReader, rec: Rec
     }
     next = r.links?.next ?? null;
   }
+  const topicReadComplete = next === null;
 
   // Each receipt checked against the payment transaction itself on the mirror node.
   const payToAccount = related.find((r) => r.role === "servicer contract")!.account;
-  const checked = [];
+  const checked: Array<Receipt & { onLedger: null | { result: string; consensusS: number; payerAmountTinybar: string; servicerAmountTinybar: string } }> = [];
   for (const r of receipts) {
-    const tx = await rec.json<{ transactions: MirrorTx[] }>(`${m}/api/v1/transactions/${mirrorTxId(r.paymentTx)}`);
+    const tx = await rec.json<{ transactions: MirrorTx[] }>(`${m}/api/v1/transactions/${mirrorTxId(r.paymentTx)}`, "mirror: payment transactions of the revenue receipts");
     const t = tx.transactions[0];
     const debit = t?.transfers?.find((x) => x.account === r.payer)?.amount;
     const credit = t?.transfers?.find((x) => x.account === payToAccount)?.amount;
     checked.push({ ...r, onLedger: t ? { result: t.result, consensusS: tsS(t.consensus_timestamp), payerAmountTinybar: String(debit ?? 0), servicerAmountTinybar: String(credit ?? 0) } : null });
   }
+
+  /** The payment succeeded, the payer was debited exactly the claimed amount and the servicer account credited it. */
+  const agrees = (r: (typeof checked)[number]) =>
+    r.onLedger !== null && r.onLedger.result === "SUCCESS" && r.onLedger.payerAmountTinybar === `-${r.amountTinybar}` && r.onLedger.servicerAmountTinybar === r.amountTinybar;
 
   const totals: Record<string, { count: number; sumTinybar: bigint; firstAtS: number; lastAtS: number }> = {};
   for (const r of receipts) {
@@ -186,15 +239,6 @@ export async function gatherFacts(cfg: FactsConfig, chain: ChainReader, rec: Rec
     // search starts at the account's creation.
     const early = await rec.json<{ transactions: MirrorTx[] }>(`${m}/api/v1/transactions?account.id=${account}&order=asc&limit=${LIMITS.earliestTxPerAccount}&timestamp=gte:${info.created_timestamp}`);
     const late = await rec.json<{ transactions: MirrorTx[] }>(`${m}/api/v1/transactions?account.id=${account}&order=desc&limit=${LIMITS.latestTxPerAccount}`);
-    const view = (t: MirrorTx) => ({
-      atS: tsS(t.consensus_timestamp),
-      kind: t.name,
-      result: t.result,
-      hbarTransfers: (t.transfers ?? []).filter((x) => !NETWORK_ACCOUNTS.has(x.account) && x.amount !== 0).map((x) => ({ account: x.account, tinybar: String(x.amount) })),
-      tokenTransfers: (t.token_transfers ?? []).map((x) => ({ token: x.token_id, account: x.account, units: String(x.amount) })),
-    });
-    const earliest = early.transactions.map(view);
-    const latest = late.transactions.map(view);
     // Accounts that sent this one HBAR in its earliest transactions: its first funders.
     const funders = seenOnce(
       early.transactions.flatMap((t) => {
@@ -210,8 +254,6 @@ export async function gatherFacts(cfg: FactsConfig, chain: ChainReader, rec: Rec
       createdAtS: tsS(info.created_timestamp),
       keyType: info.key?._type,
       balanceTinybar: String(info.balance?.balance ?? 0),
-      earliestTransactions: earliest,
-      latestTransactions: latest,
       transfersWithBorrowerAccounts: touchingRelated,
       firstFunders: funders,
     };
@@ -229,8 +271,9 @@ export async function gatherFacts(cfg: FactsConfig, chain: ChainReader, rec: Rec
   const payers: Record<string, unknown> = {};
   for (const p of payerIds) payers[p] = await history(p, LIMITS.funderDepth);
 
+  rec.closeGroups();
   return {
-    schema: "lender-facts-v2",
+    schema: "lender-facts-v3",
     gatheredAtS: nowS,
     agent: { ...cfg.agent, hbarBalanceTinybar: String(own.balance?.balance ?? 0), balanceNote: "a bid is paid from this balance, and so is its gas" },
     mandate: {
@@ -240,10 +283,18 @@ export async function gatherFacts(cfg: FactsConfig, chain: ChainReader, rec: Rec
       note: "prices are tinybar per whole token; the on-chain mirror is what the auction's hook enforces; ENS records reach it by CCIP with a delay",
     },
     bond: { address: cfg.bond, ...bond },
-    auction: { address: cfg.auction, hook, currentBlock: String(block), ...auction, bidsSoFar: bids },
+    auction: { address: cfg.auction, hook, currentBlock: String(block), ...auction, pricesPerTokenTinybar: perToken(auction), bidsSoFar: bids },
     exchangeRate: { tinybarPerUsd },
-    borrower: { servicer: { address: cfg.servicer, ...srv }, relatedAccounts: related, settledBatches: batches, chip },
-    revenue: { receipts: checked, totalsByPayer: Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, { ...v, sumTinybar: v.sumTinybar.toString() }])) },
+    borrower: { servicer: { address: cfg.servicer, ...srv }, relatedAccounts: related, settledBatches: summariseBatches(batches), chip },
+    revenue: {
+      receiptCount: checked.length,
+      topicReadComplete,
+      // The size of the facts must not depend on how many receipts there are: the newest are listed in full, the rest are in the
+      // totals and the ledger check, and a receipt that does not agree with its payment transaction is always listed.
+      recentReceipts: checked.slice(-RECENT_RECEIPTS),
+      ledgerCheck: { checked: checked.length, agreeing: checked.filter(agrees).length, notAgreeing: checked.filter((r) => !agrees(r)) },
+      totalsByPayer: Object.fromEntries(Object.entries(totals).map(([k, v]) => [k, { ...v, sumTinybar: v.sumTinybar.toString() }])),
+    },
     payers,
     sources: rec.sources,
   };

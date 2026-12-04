@@ -197,3 +197,34 @@ test("the unaware variant shows the model neither the mandate facts nor any ment
   assert.equal(buildPrompt(facts, undefined, "standard"), standard);
   assert.notEqual(PROMPT_VERSION_UNAWARE, PROMPT_VERSION);
 });
+
+test("one assessment may cover several accounts the model judges the same way; each account is expanded to its own assessment with the shared reason", () => {
+  const out = JSON.stringify({
+    action: "abstain",
+    payerAssessments: [
+      { accounts: ["0.0.1", "0.0.2", "0.0.3"], independent: false, reason: "all funded by the issuer in one burst" },
+      { account: "0.0.4", independent: true, reason: "own funding" },
+    ],
+    reasoning: "r",
+  });
+  const d = parseDecision(out, ["0.0.1", "0.0.2", "0.0.3", "0.0.4"]);
+  assert.deepEqual(d.payerAssessments.map((a) => [a.account, a.independent, a.reason]), [
+    ["0.0.1", false, "all funded by the issuer in one burst"], ["0.0.2", false, "all funded by the issuer in one burst"], ["0.0.3", false, "all funded by the issuer in one burst"], ["0.0.4", true, "own funding"],
+  ]);
+});
+
+test("grouped assessments are held to the same rules: every payer once, none unknown, a group needs accounts", () => {
+  const mk = (payerAssessments: unknown) => JSON.stringify({ action: "abstain", payerAssessments, reasoning: "r" });
+  assert.throws(() => parseDecision(mk([{ accounts: ["0.0.1", "0.0.2"], independent: true, reason: "r" }]), ["0.0.1", "0.0.2", "0.0.3"]), /missing payers.*0\.0\.3/);
+  assert.throws(() => parseDecision(mk([{ accounts: ["0.0.1", "0.0.9"], independent: true, reason: "r" }]), ["0.0.1"]), /not a payer in the facts: 0\.0\.9/);
+  assert.throws(() => parseDecision(mk([{ accounts: ["0.0.1"], independent: true, reason: "r" }, { account: "0.0.1", independent: false, reason: "r" }]), ["0.0.1"]), /twice/);
+  assert.throws(() => parseDecision(mk([{ accounts: ["0.0.1", "0.0.1"], independent: true, reason: "r" }]), ["0.0.1"]), /twice/);
+  assert.throws(() => parseDecision(mk([{ accounts: [], independent: true, reason: "r" }]), ["0.0.1"]), /accounts/);
+  assert.throws(() => parseDecision(mk([{ accounts: "0.0.1", independent: true, reason: "r" }]), ["0.0.1"]), /accounts/);
+});
+
+test("the prompt tells the model it may group accounts and that every payer must appear exactly once", () => {
+  const p = buildPrompt({});
+  assert.ok(p.includes('"accounts"'));
+  assert.ok(/every payer/i.test(p) && /exactly once/i.test(p));
+});

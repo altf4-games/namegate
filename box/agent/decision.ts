@@ -7,12 +7,12 @@ import { createHash } from "node:crypto";
  * fair price is, or how big a bid should be: those are the model's calls. The mandate is NOT applied here either: it is
  * enforced by the validation hook inside the auction, so a model that asks for more than its mandate is rejected on chain.
  */
-export const PROMPT_VERSION = "lender-v4";
+export const PROMPT_VERSION = "lender-v5";
 /**
  * A test variant for showing that the guardrail does not depend on the agent: the model is not told it has a mandate and the
  * mandate facts are left out of what it sees. The log records this version, so a reader knows which prompt a decision used.
  */
-export const PROMPT_VERSION_UNAWARE = "lender-v4-unaware";
+export const PROMPT_VERSION_UNAWARE = "lender-v5-unaware";
 export type PromptVariant = "standard" | "unaware";
 
 export interface Assessment {
@@ -55,10 +55,10 @@ Decide whether to bid, and if so the highest price per token and the amount, or 
   "action": "bid" or "abstain",
   "maxPricePerToken": "integer tinybar per whole token (omit when abstaining)",
   "amountTinybar": "integer tinybar to commit (omit when abstaining)",
-  "payerAssessments": [ { "account": "0.0.x taken from the facts", "independent": true or false, "reason": "one or two sentences citing facts" } ],
+  "payerAssessments": [ { "accounts": ["0.0.x taken from the facts", "..."], "independent": true or false, "reason": "one or two sentences citing facts" } ],
   "reasoning": "your reasoning, citing the facts you relied on"
 }
-Assess every payer that appears in the revenue facts. You have a small output budget and any thinking you do counts against it: keep your thinking short, then write the JSON, with each reason one or two short sentences and the reasoning under 150 words.`;
+Every payer that appears in the revenue facts must appear in payerAssessments exactly once. One entry may list several accounts that you judge the same way (for example accounts funded by the same account), with one shared reason. You have a small output budget and any thinking you do counts against it: keep your thinking short, then write the JSON, with each reason one or two short sentences and the reasoning under 150 words.`;
 
 /**
  * What the model is shown: the facts without `sources` (the list of query hashes, for auditors, not for reading) and without each
@@ -108,14 +108,19 @@ export function parseDecision(text: string, knownPayers: string[]): Decision {
 
   const known = new Set(knownPayers);
   const seen = new Set<string>();
-  const payerAssessments: Assessment[] = j.payerAssessments.map((a, i) => {
+  const payerAssessments: Assessment[] = j.payerAssessments.flatMap((a, i) => {
     const o = a as Record<string, unknown>;
-    if (typeof o?.account !== "string" || !known.has(o.account)) throw new Error(`payerAssessments[${i}].account is not a payer in the facts: ${String(o?.account)}`);
-    if (seen.has(o.account)) throw new Error(`payerAssessments lists ${o.account} twice`);
-    seen.add(o.account);
+    // One entry may cover several accounts (`accounts`); the older single-account form (`account`) is still read.
+    const accounts = o && "accounts" in o ? o.accounts : [o?.account];
+    if (!Array.isArray(accounts) || accounts.length === 0) throw new Error(`payerAssessments[${i}].accounts must be a non-empty array of account ids`);
     if (typeof o.independent !== "boolean") throw new Error(`payerAssessments[${i}].independent must be true or false`);
     if (typeof o.reason !== "string" || o.reason.trim() === "") throw new Error(`payerAssessments[${i}].reason must be a non-empty string`);
-    return { account: o.account, independent: o.independent, reason: o.reason.slice(0, MAX_REASON_CHARS) };
+    return accounts.map((account) => {
+      if (typeof account !== "string" || !known.has(account)) throw new Error(`payerAssessments[${i}].account is not a payer in the facts: ${String(account)}`);
+      if (seen.has(account)) throw new Error(`payerAssessments lists ${account} twice`);
+      seen.add(account);
+      return { account, independent: o.independent as boolean, reason: (o.reason as string).slice(0, MAX_REASON_CHARS) };
+    });
   });
   const missing = knownPayers.filter((p) => !seen.has(p));
   if (missing.length > 0) throw new Error(`payerAssessments is missing payers from the facts: ${missing.join(", ")}`);

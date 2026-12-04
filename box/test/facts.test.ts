@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { gatherFacts, mirrorTxId, payersOf, factsHash, Recorder, type ChainReader, type FactsConfig } from "../agent/facts.js";
+import { gatherFacts, mirrorTxId, payersOf, factsHash, Recorder, RECENT_RECEIPTS, type ChainReader, type FactsConfig } from "../agent/facts.js";
 
 const M = "http://mirror.test";
 const CFG: FactsConfig = {
@@ -14,7 +14,7 @@ const chain: ChainReader = {
   blockNumber: async () => 1000n,
   servicer: async () => ({ issuer: "0xISS", operator: "0xOPR", vault: "0xVLT", distributor: "0xDST", reserve: "5" }),
   bond: async () => ({ name: "Bond", nominalValue: "1000000" }),
-  auction: async () => ({ floorPriceQ96: "1", clearingPriceQ96: "2" }),
+  auction: async () => ({ floorPriceQ96: "1", clearingPriceQ96: "2", q96: (1n << 96n).toString(), tokenUnitRaw: "1000000" }),
   mandateOnChain: async () => ({ set: true, maxPricePerToken: "30", maxExposure: "300" }),
   hookSpent: async (_hook, agent) => (agent === "0xAAA" ? "7" : "0"),
   hookOf: async () => "0xHOOK",
@@ -83,17 +83,82 @@ test("transaction ids from receipts become the mirror node's form", () => {
 });
 
 test("receipts come only from revenue messages on the ledger topic, in order, and non-revenue or unreadable messages are skipped", async () => {
-  const f = (await gatherFacts(CFG, chain, rec(), 5000)) as { revenue: { receipts: Array<{ id: string; payer: string }> } };
-  assert.deepEqual(f.revenue.receipts.map((r) => r.id), ["r1", "r4", "r5"]);
+  const f = (await gatherFacts(CFG, chain, rec(), 5000)) as { revenue: { receiptCount: number; recentReceipts: Array<{ id: string; payer: string }> } };
+  assert.deepEqual(f.revenue.recentReceipts.map((r) => r.id), ["r1", "r4", "r5"]);
+  assert.equal(f.revenue.receiptCount, 3);
   assert.deepEqual(payersOf(f), ["0.0.900", "0.0.901"]);
 });
 
 test("each receipt is checked against its payment transaction on the ledger; a missing transaction is recorded as absent", async () => {
-  const f = (await gatherFacts(CFG, chain, rec(), 5000)) as { revenue: { receipts: Array<{ id: string; onLedger: null | { payerAmountTinybar: string; servicerAmountTinybar: string; result: string } }> } };
-  const [r1, r4, r5] = f.revenue.receipts;
+  const f = (await gatherFacts(CFG, chain, rec(), 5000)) as { revenue: { recentReceipts: Array<{ id: string; onLedger: null | { payerAmountTinybar: string; servicerAmountTinybar: string; result: string } }> } };
+  const [r1, r4, r5] = f.revenue.recentReceipts;
   assert.deepEqual(r1.onLedger, { result: "SUCCESS", consensusS: 1000, payerAmountTinybar: "-1000", servicerAmountTinybar: "1000" });
   assert.equal(r4.onLedger?.payerAmountTinybar, "-2000");
   assert.equal(r5.onLedger, null);
+});
+
+test("the ledger check is summarised: how many receipts were checked, how many agree with the ledger, and every one that does not", async () => {
+  const f = (await gatherFacts(CFG, chain, rec(), 5000)) as { revenue: { ledgerCheck: { checked: number; agreeing: number; notAgreeing: Array<{ id: string; onLedger: unknown }> } } };
+  assert.equal(f.revenue.ledgerCheck.checked, 3);
+  assert.equal(f.revenue.ledgerCheck.agreeing, 2);
+  assert.deepEqual(f.revenue.ledgerCheck.notAgreeing.map((r) => r.id), ["r5"]);
+  assert.equal(f.revenue.ledgerCheck.notAgreeing[0].onLedger, null);
+});
+
+// A topic with many receipts: the published facts must not grow with the number of receipts, but totals and the ledger check must cover all of them.
+function bigTopic(n: number, mismatchEvery = 0) {
+  const msgs = Array.from({ length: n }, (_, i) => rev(i + 1, i % 2 ? "0.0.901" : "0.0.900", "1000", `0.0.5@2000.${i + 1}`));
+  const routes2: Record<string, unknown> = { ...routes };
+  routes2["/api/v1/topics/0.0.77/messages?order=asc&limit=100"] = { messages: msgs.slice(0, 100), links: { next: n > 100 ? "/api/v1/topics/0.0.77/messages?order=asc&limit=100&sequencenumber=gt:100" : null } };
+  for (let p = 1; p * 100 < n; p++) routes2[`/api/v1/topics/0.0.77/messages?order=asc&limit=100&sequencenumber=gt:${p * 100}`] = { messages: msgs.slice(p * 100, p * 100 + 100), links: { next: (p + 1) * 100 < n ? `/api/v1/topics/0.0.77/messages?order=asc&limit=100&sequencenumber=gt:${(p + 1) * 100}` : null } };
+  for (let i = 1; i <= n; i++) {
+    const payer = (i - 1) % 2 ? "0.0.901" : "0.0.900";
+    const bad = mismatchEvery > 0 && i % mismatchEvery === 0;
+    routes2[`/api/v1/transactions/0.0.5-2000-${i}`] = { transactions: [tx(`t${i}`, `2000.${i}`, [[payer, -1000], ["0.0.300", bad ? 7 : 1000]])] };
+  }
+  return routes2;
+}
+const recWith = (r: Record<string, unknown>) => new Recorder(async (url) => (url.replace(M, "") in r ? { status: 200, text: JSON.stringify(r[url.replace(M, "")]) } : { status: 404, text: "{}" }));
+
+test("with many receipts the facts carry only the most recent ones, while totals and the ledger check cover every receipt", async () => {
+  const n = 250;
+  const f = (await gatherFacts(CFG, chain, recWith(bigTopic(n, 50)), 5000)) as { revenue: { receiptCount: number; recentReceipts: Array<{ id: string }>; ledgerCheck: { checked: number; agreeing: number; notAgreeing: Array<{ id: string }> }; totalsByPayer: Record<string, { count: number; sumTinybar: string }> } };
+  assert.equal(f.revenue.receiptCount, n);
+  assert.equal(f.revenue.recentReceipts.length, RECENT_RECEIPTS);
+  assert.equal(f.revenue.recentReceipts.at(-1)!.id, `r${n}`);
+  assert.deepEqual(f.revenue.ledgerCheck.notAgreeing.map((r) => r.id), ["r50", "r100", "r150", "r200", "r250"]);
+  assert.equal(f.revenue.ledgerCheck.agreeing, n - 5);
+  assert.equal(f.revenue.totalsByPayer["0.0.900"].count + f.revenue.totalsByPayer["0.0.901"].count, n);
+  assert.equal(f.revenue.totalsByPayer["0.0.900"].sumTinybar, String(125 * 1000));
+});
+
+test("the size of the facts does not grow with the number of receipts", async () => {
+  const small = JSON.stringify(await gatherFacts(CFG, chain, recWith(bigTopic(30)), 5000)).length;
+  const large = JSON.stringify(await gatherFacts(CFG, chain, recWith(bigTopic(600)), 5000)).length;
+  assert.ok(large < small + 2000, `facts grew from ${small} to ${large} bytes for 570 more receipts`);
+});
+
+test("receipt payment queries are one source entry with a digest over every query and answer, and the digest changes if any answer changes", async () => {
+  const r1 = recWith(bigTopic(5));
+  const f1 = (await gatherFacts(CFG, chain, r1, 5000)) as { sources: Array<{ ref: string; sha256: string }> };
+  const group = f1.sources.filter((x) => x.ref.includes("payment transactions of the revenue receipts"));
+  assert.equal(group.length, 1);
+  assert.match(group[0].ref, /5 queries/);
+  assert.ok(!f1.sources.some((x) => x.ref.includes("/api/v1/transactions/0.0.5-2000-")), "no per-receipt source entries");
+  const tweaked = bigTopic(5);
+  (tweaked["/api/v1/transactions/0.0.5-2000-3"] as { transactions: Array<{ transfers: Array<{ amount: number }> }> }).transactions[0].transfers[1].amount = 999;
+  const f2 = (await gatherFacts(CFG, chain, recWith(tweaked), 5000)) as { sources: Array<{ ref: string; sha256: string }> };
+  assert.notEqual(f2.sources.find((x) => x.ref.includes("payment transactions"))!.sha256, group[0].sha256);
+});
+
+test("a ledger topic longer than the page limit is read to the end, and a topic that still has more says it was cut short", async () => {
+  const f = (await gatherFacts(CFG, chain, recWith(bigTopic(450)), 5000)) as { revenue: { receiptCount: number; topicReadComplete: boolean } };
+  assert.equal(f.revenue.receiptCount, 450);
+  assert.equal(f.revenue.topicReadComplete, true);
+  const endless = bigTopic(450);
+  endless["/api/v1/topics/0.0.77/messages?order=asc&limit=100&sequencenumber=gt:400"] = { messages: [], links: { next: "/api/v1/topics/0.0.77/messages?order=asc&limit=100&sequencenumber=gt:400" } };
+  const cut = (await gatherFacts(CFG, chain, recWith(endless), 5000)) as { revenue: { topicReadComplete: boolean } };
+  assert.equal(cut.revenue.topicReadComplete, false);
 });
 
 test("totals per payer are plain sums, counts and first and last times", async () => {
@@ -122,16 +187,18 @@ test("a second-level funder's own history is included, and a funder that is a bo
   assert.ok(!fetched.some((u) => u.includes("account.id=0.0.11&")));
 });
 
-test("network plumbing accounts and zero transfers do not appear in a payer's transfers", async () => {
-  const f = (await gatherFacts(CFG, chain, rec(), 5000)) as { payers: Record<string, { earliestTransactions: Array<{ hbarTransfers: Array<{ account: string }> }> }> };
-  const accounts = f.payers["0.0.900"].earliestTransactions.flatMap((t) => t.hbarTransfers.map((x) => x.account));
-  assert.ok(!accounts.includes("0.0.3"));
-  assert.deepEqual(accounts.sort(), ["0.0.11", "0.0.777", "0.0.778", "0.0.779", "0.0.900", "0.0.900"]);
+test("a payer's raw transaction lists are not published (the model never saw them; their hashes are in the sources), and network plumbing is never named a funder", async () => {
+  const f = (await gatherFacts(CFG, chain, rec(), 5000)) as { payers: Record<string, Record<string, unknown> & { firstFunders: string[] }> };
+  for (const h of Object.values(f.payers)) {
+    assert.ok(!("earliestTransactions" in h) && !("latestTransactions" in h));
+    assert.ok(h.firstFunders.every((a) => !["0.0.3", "0.0.4", "0.0.98"].includes(a)));
+  }
+  assert.ok(JSON.stringify(f).includes("0.0.11")); // the derived facts still name the issuer as the funder
 });
 
 test("the facts carry the mandate (on-chain and ENS), the exposure spent, the bond, the auction with its bids, the servicer and batches", async () => {
   const f = (await gatherFacts(CFG, chain, rec(), 5000)) as Record<string, any>;
-  assert.equal(f.schema, "lender-facts-v2");
+  assert.equal(f.schema, "lender-facts-v3");
   assert.equal(f.gatheredAtS, 5000);
   assert.deepEqual(f.mandate.onChainMirror, { set: true, maxPricePerToken: "30", maxExposure: "300" });
   assert.equal(f.mandate.exposureAlreadySpentTinybar, "7"); // the fake returns 7 only for this agent
@@ -142,7 +209,7 @@ test("the facts carry the mandate (on-chain and ENS), the exposure spent, the bo
   assert.equal(f.auction.currentBlock, "1000");
   assert.deepEqual(f.auction.bidsSoFar, [{ id: "0", owner: "0xAAA" }]);
   assert.equal(f.borrower.servicer.reserve, "5");
-  assert.deepEqual(f.borrower.settledBatches, [{ nonce: "1", credited: "10" }]);
+  assert.deepEqual(f.borrower.settledBatches, { count: 1, attestedTinybar: "0", creditedTinybar: "10", toReserveTinybar: "0", toOperatorTinybar: "0", firstAtS: null, lastAtS: null, recent: [{ nonce: "1", credited: "10" }] });
   assert.equal(f.exchangeRate.tinybarPerUsd, "400000000");
   assert.deepEqual([f.borrower.chip.ekVerified, f.borrower.chip.pledgedToThisServicer, f.borrower.chip.pledges[0].bond], [true, true, "0xSERV"]); // the fake echoes the servicer it was asked about
   assert.deepEqual(f.borrower.relatedAccounts.map((r: { role: string; account: string }) => [r.role, r.account]), [
@@ -159,8 +226,9 @@ test("every query is recorded with the hash of its exact answer", async () => {
   assert.ok(f.sources.some((s) => s.ref.startsWith("chain: servicer")));
   assert.ok(f.sources.some((s) => s.ref === "chain: trust contract record of the chip behind 0xSERV"));
   assert.ok(f.sources.some((s) => s.ref.startsWith("ens: lendera.namegate.eth")));
-  // one source per mirror fetch
-  assert.equal(f.sources.filter((s) => s.ref.startsWith(M)).length, fetched.length);
+  // one source per mirror fetch, except the receipt payment queries, which are one digest entry
+  const receiptQueries = fetched.filter((u) => u.includes("/api/v1/transactions/0.0.5-")).length;
+  assert.equal(f.sources.filter((s) => s.ref.startsWith(M)).length, fetched.length - receiptQueries);
 });
 
 test("an HTTP error from the mirror node stops the gathering instead of leaving a gap", async () => {
@@ -179,4 +247,25 @@ test("facts.ts has no thresholds and passes no verdicts: no numeric comparisons 
   const comparisons = [...code.matchAll(/[<>]=?\s*(-?\d+n?)\b/g)].map((m) => m[1]);
   for (const c of comparisons) assert.ok(["0", "0n", "1", "1n"].includes(c), `comparison against ${c}`);
   assert.ok(!/\b(threshold|suspicious|score|wash|risk|trusted|trustworthy|independent|discount|haircut|flag)\w*/i.test(code), "judgement word in code");
+});
+
+test("settled batches are summarised (count, totals, first and last time) with only the newest few listed, so the facts do not grow with every batch", async () => {
+  const many = Array.from({ length: 300 }, (_, i) => ({ nonce: String(i), attested: "100", credited: "100", toReserve: "60", toOperator: "40", atS: String(1000 + i), txHash: `0x${i}` }));
+  const f = (await gatherFacts(CFG, { ...chain, batchEvents: async () => many }, rec(), 5000)) as { borrower: { settledBatches: { count: number; attestedTinybar: string; creditedTinybar: string; toReserveTinybar: string; toOperatorTinybar: string; firstAtS: number; lastAtS: number; recent: Array<{ nonce: string }> } } };
+  const b = f.borrower.settledBatches;
+  assert.deepEqual([b.count, b.attestedTinybar, b.creditedTinybar, b.toReserveTinybar, b.toOperatorTinybar, b.firstAtS, b.lastAtS], [300, "30000", "30000", "18000", "12000", 1000, 1299]);
+  assert.deepEqual(b.recent.map((x) => x.nonce), ["295", "296", "297", "298", "299"]);
+  const small = JSON.stringify(await gatherFacts(CFG, { ...chain, batchEvents: async () => many.slice(0, 10) }, rec(), 5000)).length;
+  const large = JSON.stringify(await gatherFacts(CFG, { ...chain, batchEvents: async () => many }, rec(), 5000)).length;
+  assert.ok(large < small + 600, `facts grew from ${small} to ${large} bytes for 290 more batches`);
+});
+
+test("the auction's prices are also given in the mandate's unit, tinybar per whole token (the Q96 numbers are not a price a model should copy)", async () => {
+  const Q96 = 1n << 96n;
+  const ch = { ...chain, auction: async () => ({ floorPriceQ96: (10n * Q96 / 1_000_000n * 1_000_000n).toString(), tickSpacingQ96: (Q96 / 10n).toString(), clearingPriceQ96: (40n * Q96 / 1_000_000n * 1_000_000n).toString(), q96: Q96.toString(), tokenUnitRaw: "1000000" }) };
+  const f = (await gatherFacts(CFG, ch, rec(), 5000)) as { auction: { pricesPerTokenTinybar: { floor: string; clearing: string; tickSpacing: string; unit: string } } };
+  assert.equal(f.auction.pricesPerTokenTinybar.floor, "10000000");
+  assert.equal(f.auction.pricesPerTokenTinybar.clearing, "40000000");
+  assert.equal(f.auction.pricesPerTokenTinybar.tickSpacing, "100000");
+  assert.match(f.auction.pricesPerTokenTinybar.unit, /tinybar per whole token/);
 });
