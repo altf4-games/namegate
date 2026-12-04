@@ -1,0 +1,22 @@
+[
+ {"name":"facts hash not compared","old":"sha256(factsJson) === f.factsSha256,","new":"true,"},
+ {"name":"decision may refer to other facts hash","old":"d.factsSha256 === f.factsSha256 && String(d.factsSequence)","new":"String(d.factsSequence)"},
+ {"name":"decision may refer to other facts sequence","old":"d.factsSha256 === f.factsSha256 && String(d.factsSequence) === String(o.facts.firstSequence)","new":"d.factsSha256 === f.factsSha256"},
+ {"name":"facts order not checked","old":"nanos(o.facts.consensusTimestamp) < nanos(o.decision.consensusTimestamp), `${o.facts","new":"true, `${o.facts"},
+ {"name":"facts order allows equal","old":"nanos(o.facts.consensusTimestamp) < nanos(o.decision.consensusTimestamp)","new":"nanos(o.facts.consensusTimestamp) <= nanos(o.decision.consensusTimestamp)"},
+ {"name":"prompt hash not compared","old":"lastAttempt?.promptSha256 === sha256(finalPrompt),","new":"true,"},
+ {"name":"retry prompt ignores rejection","old":"buildPrompt(factsObj, retryPrompts[retryPrompts.length - 1])","new":"prompts[0]"},
+ {"name":"decision parse not compared","old":"JSON.stringify(d.decision);\n      add(","new":"JSON.stringify(d.decision) || true;\n      add("},
+ {"name":"plan not compared","old":"planJson === JSON.stringify(d.plan),","new":"true,"},
+ {"name":"trusted revenue not compared","old":"d.trustedRevenue?.tinybar === sum,","new":"true,"},
+ {"name":"trusts every payer","old":"filter((x) => x.independent).map","new":"map"},
+ {"name":"outcome decision not compared","old":"String(o.outcome.body.decisionSequence) === String(o.decision.firstSequence),","new":"true,"},
+ {"name":"bid order not checked","old":"nanos(o.decision.consensusTimestamp) < nanos(o.bidConsensusTimestamp), `","new":"true, `"},
+ {"name":"bid order allows equal","old":"nanos(o.decision.consensusTimestamp) < nanos(o.bidConsensusTimestamp)","new":"nanos(o.decision.consensusTimestamp) <= nanos(o.bidConsensusTimestamp)"},
+ {"name":"missing bid time passes","old":"add(\"decision reached consensus before the bid transaction\", false, \"bid transaction time not provided\")","new":"add(\"decision reached consensus before the bid transaction\", true, \"bid transaction time not provided\")"},
+ {"name":"incomplete chunk set accepted","old":"if (parts.length !== total) continue;","new":""},
+ {"name":"chunks not ordered","old":"parts.sort((a, b) => (a.chunk_info?.number ?? 1) - (b.chunk_info?.number ?? 1));","new":""},
+ {"name":"record time from first chunk","old":"consensusTimestamp: parts[parts.length - 1].consensus_timestamp","new":"consensusTimestamp: parts[0].consensus_timestamp"},
+ {"name":"chunk groups ignore transaction id","old":"`${m.chunk_info.initial_transaction_id.account_id}@${m.chunk_info.initial_transaction_id.transaction_valid_start}`","new":"`x`"},
+ {"name":"nanos fraction not padded","old":"n.padEnd(9, \"0\")","new":"n"}
+]
