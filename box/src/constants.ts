@@ -43,3 +43,14 @@ export const BOX_INSTANCE_TESTNET = {
   servicerAccount: "0.0.11718059",
   vault: "0xf582414b85430cc37d14ee4c07c81bc9afb4c597",
 } as const;
+
+/**
+ * The mandate pair, hook and agent names from the bond-auction run (2026-12-04). Beacon on Sepolia, the rest on Hedera
+ * testnet. The auction itself is a one-off contract (address in research-notes), not a standing deployment.
+ */
+export const MANDATE_INSTANCE_TESTNET = {
+  beaconSepolia: "0x89bcc0c96ddbde895f5368022cf79bd5767eac89",
+  mirror: "0x8c7040cf43dc54f99885014bed3dc6e792adea4a",
+  hook: "0xbb1ffd58d4c4a464757e93084cf31ad0238e30f3",
+  agents: { lendera: "0x824770AF596121642DB2CAaE4949e731C9f63245", lenderb: "0x60B2b92b2Bb0a74893581Ca3917547110d9EFB0f" },
+} as const;

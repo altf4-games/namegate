@@ -1,0 +1,8 @@
+[
+ {"name":"divisibility check removed","old":"blocks <= 0n || TOTAL_MPS % blocks !== 0n","new":"blocks <= 0n"},
+ {"name":"non-positive guard removed","old":"blocks <= 0n || TOTAL_MPS % blocks !== 0n","new":"TOTAL_MPS % blocks !== 0n"},
+ {"name":"mps and blocks swapped","old":"`0x${mps.toString(16).padStart(6, \"0\")}${blocks.toString(16).padStart(10, \"0\")}`","new":"`0x${blocks.toString(16).padStart(6, \"0\")}${mps.toString(16).padStart(10, \"0\")}`"},
+ {"name":"mps field width wrong","old":"mps.toString(16).padStart(6, \"0\")","new":"mps.toString(16).padStart(8, \"0\")"},
+ {"name":"blocks field width wrong","old":"blocks.toString(16).padStart(10, \"0\")","new":"blocks.toString(16).padStart(8, \"0\")"},
+ {"name":"wrong total","old":"export const TOTAL_MPS = 10_000_000n;","new":"export const TOTAL_MPS = 10_000_001n;"}
+]

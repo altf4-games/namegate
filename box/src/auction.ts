@@ -5,6 +5,20 @@ export const CCA_FACTORY_TESTNET = "0x0FcBBE9a054c87c571664DB26e488F3f78CfCeDE" 
 
 export const Q96 = 1n << 96n;
 
+/** The CCA's issuance schedule must sum to exactly this many "mps" (milli-basis points of the supply). */
+export const TOTAL_MPS = 10_000_000n;
+
+/**
+ * Packed schedule releasing the supply evenly over `blocks` blocks: uint24 mps ‖ uint40 blocks. The CCA reverts with
+ * InvalidStepDataMps unless mps × blocks equals TOTAL_MPS exactly, so a block count that does not divide it is refused
+ * here instead of failing on chain (70 blocks did, on 2026-12-04: 9,999,990 against 10,000,000).
+ */
+export function evenSteps(blocks: bigint): `0x${string}` {
+  if (blocks <= 0n || TOTAL_MPS % blocks !== 0n) throw new Error(`${blocks} blocks does not divide ${TOTAL_MPS} evenly; the CCA would reject the schedule`);
+  const mps = TOTAL_MPS / blocks;
+  return `0x${mps.toString(16).padStart(6, "0")}${blocks.toString(16).padStart(10, "0")}`;
+}
+
 export const factoryAbi = parseAbi([
   "function create(address token, uint256 amount, bytes configData, bytes32 salt) returns (address)",
   "event AuctionCreated(address indexed auction, address indexed token, uint256 amount, bytes configData)",
@@ -51,6 +65,7 @@ export const auctionErrorsAbi = parseAbi([
   "error ERC20TransferFailed()",
   "error CannotExitBid()",
   "error TickPriceNotAtBoundary()",
+  "error InvalidStepDataMps(uint256 actualMps, uint256 expectedMps)",
   "error AccountIsBlocked(address account)",
 ]);
 

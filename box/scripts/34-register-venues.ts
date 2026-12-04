@@ -34,10 +34,13 @@ async function main() {
   const beacon = need("BEACON_ADDRESS");
   const wallet = getWalletClient();
   const issuer = getIssuerAccount();
-  const venues = [
+  // VENUE_AUCTION_LABEL: a new auction needs a new name (a registered label cannot be handed to another owner).
+  // ONLY=auction skips the seller, whose name is already registered and published.
+  const all = [
     { label: "boxbondseller", owner: hederaIssuer().address },
-    { label: "boxbondauction", owner: state.predictedAuction },
+    { label: process.env.VENUE_AUCTION_LABEL ?? "boxbondauction", owner: state.predictedAuction },
   ];
+  const venues = process.env.ONLY === "auction" ? all.slice(1) : all;
   const send = async (label: string, fn: () => Promise<`0x${string}`>) => {
     let hash: `0x${string}` | undefined;
     for (let i = 0; i < 12 && !hash; i++) {

@@ -26,7 +26,7 @@ import { bondErc20Abi } from "../../hedera/src/abi.js";
 import { normalizePrivateKey } from "../../shared/src/normalizePrivateKey.js";
 import { publicClient, report, mirrorRevertData, walletFromEnv } from "../src/chain.js";
 import { withGasPriceRetry } from "../src/gasRetry.js";
-import { auctionAbi, factoryAbi, hookAbi, decodeAuctionRevert, CCA_FACTORY_TESTNET, Q96 } from "../src/auction.js";
+import { auctionAbi, factoryAbi, hookAbi, decodeAuctionRevert, evenSteps, CCA_FACTORY_TESTNET, Q96 } from "../src/auction.js";
 
 const STATE = fileURLToPath(new URL("../auction-state.json", import.meta.url));
 const need = (n: string) => {
@@ -44,6 +44,7 @@ const SUPPLY_RAW = 5_000_000n;
 const TICK = Q96 / 10n; // 1 tinybar per raw unit would be Q96; the tick is a tenth of that
 const FLOOR = TICK * 100n; // ≈ 10 tinybar per raw unit = 0.1 HBAR per token
 const GAS_BID = 900_000n;
+const AUCTION_BLOCKS = 80n; // divides 10,000,000 evenly (125,000 per block); see evenSteps
 
 const mirrorAbi = parseAbi([
   "function isAuthorized(address) view returns (bool)",
@@ -185,12 +186,12 @@ async function plan() {
   const lead = BigInt(process.env.AUCTION_LEAD_BLOCKS ?? "800"); // 2 s blocks: 800 is about 27 minutes, to cover CCIP
   const cur = await publicClient.getBlockNumber();
   const start = cur + lead;
-  const end = start + 70n;
+  const end = start + AUCTION_BLOCKS;
   const params = {
     currency: "0x0000000000000000000000000000000000000000" as `0x${string}`,
     tokensRecipient: op.address, fundsRecipient: op.address,
     startBlock: start, endBlock: end, claimBlock: end,
-    tickSpacing: TICK, validationHook: hook, floorPrice: FLOOR, requiredCurrencyRaised: 1n, auctionStepsData: encodeAbiParametersPacked(10_000_000n / 70n, 70n),
+    tickSpacing: TICK, validationHook: hook, floorPrice: FLOOR, requiredCurrencyRaised: 1n, auctionStepsData: evenSteps(AUCTION_BLOCKS),
   };
   const config = encodeAbiParameters(configTypes, [params as never]);
   const salt = keccak256(toHex(`boxbond-auction-${Date.now()}`));
@@ -227,10 +228,6 @@ async function open() {
   if (t.status !== "success") throw new Error("token transfer reverted");
   const n = await report("auction.onTokensReceived", () => wallet.writeContract({ address: auction, abi: auctionAbi, functionName: "onTokensReceived", account: op, chain: undefined, gas: 300_000n }));
   if (n.status !== "success") throw new Error("onTokensReceived reverted");
-}
-
-function encodeAbiParametersPacked(mps: bigint, blocks: bigint): `0x${string}` {
-  return `0x${mps.toString(16).padStart(6, "0")}${blocks.toString(16).padStart(10, "0")}` as `0x${string}`;
 }
 
 async function waitForBlock(target: bigint) {
