@@ -1,0 +1,104 @@
+import { buildPrompt, parseDecision, sha256, toBid, type BidContext, type BidPlan, type Decision } from "./decision.js";
+import { DecisionLog, encodeFacts } from "./decisionLog.js";
+import { factsHash, payersOf } from "./facts.js";
+
+export const MODEL_ATTEMPTS = 2;
+
+export interface ModelAnswer {
+  output: string;
+  model: string;
+  /** The x402 payment that bought this answer, so the agent's own spending is traceable too. */
+  paymentTx: string;
+}
+
+export interface BidResult {
+  hash: string;
+  status: "success" | "reverted";
+  revert?: string;
+  gasUsed?: string;
+}
+
+export interface LenderDeps {
+  agent: string;
+  gather(): Promise<Record<string, unknown>>;
+  ask(prompt: string): Promise<ModelAnswer>;
+  log: DecisionLog;
+  bid(plan: { maxPriceQ96: bigint; amountTinybar: bigint }): Promise<BidResult>;
+  now(): number;
+}
+
+export interface LenderRun {
+  decision: Decision | null;
+  plan: BidPlan | null;
+  bid: BidResult | null;
+  factsSequence: string;
+  decisionSequence: string;
+  outcomeSequence: string;
+}
+
+const bidContext = (facts: Record<string, unknown>): BidContext => {
+  const a = facts.auction as Record<string, string>;
+  return { q96: BigInt(a.q96), tokenUnit: BigInt(a.tokenUnitRaw), floorPriceQ96: BigInt(a.floorPriceQ96), tickSpacingQ96: BigInt(a.tickSpacingQ96), clearingPriceQ96: BigInt(a.clearingPriceQ96) };
+};
+
+/** Sum of the receipts of the payers the model called independent. Arithmetic on the facts, not a view of its own. */
+function trustedRevenue(facts: Record<string, unknown>, d: Decision): { accounts: string[]; tinybar: string } {
+  const totals = (facts.revenue as { totalsByPayer: Record<string, { sumTinybar: string }> }).totalsByPayer;
+  const accounts = d.payerAssessments.filter((a) => a.independent).map((a) => a.account);
+  return { accounts, tinybar: accounts.reduce((n, a) => n + BigInt(totals[a].sumTinybar), 0n).toString() };
+}
+
+const replacer = (_k: string, v: unknown) => (typeof v === "bigint" ? v.toString() : v);
+
+/**
+ * One decision cycle: gather facts, publish them, ask the model, publish the decision, and only then bid.
+ * If either publication fails nothing is bid. Whatever happens afterwards is published as an outcome message.
+ */
+export async function runLender(d: LenderDeps): Promise<LenderRun> {
+  const facts = await d.gather();
+  const factsJson = JSON.stringify(facts);
+  const factsSha = factsHash(facts);
+  const enc = encodeFacts(factsJson);
+  const factsMsg = await d.log.post({ v: 1, type: "lender-facts", agent: d.agent, atS: d.now(), factsSha256: factsSha, ...enc });
+
+  const payers = payersOf(facts);
+  const attempts: Array<{ promptSha256: string; outputSha256: string; paymentTx: string; model: string; error?: string }> = [];
+  let decision: Decision | null = null;
+  let accepted: ModelAnswer | null = null;
+  let lastError: string | undefined;
+  let promptSha = "";
+  for (let i = 0; i < MODEL_ATTEMPTS && !decision; i++) {
+    const prompt = buildPrompt(facts, lastError);
+    promptSha = sha256(prompt);
+    const answer = await d.ask(prompt);
+    try {
+      decision = parseDecision(answer.output, payers);
+      accepted = answer;
+      attempts.push({ promptSha256: promptSha, outputSha256: sha256(answer.output), paymentTx: answer.paymentTx, model: answer.model });
+    } catch (e) {
+      lastError = (e as Error).message;
+      attempts.push({ promptSha256: promptSha, outputSha256: sha256(answer.output), paymentTx: answer.paymentTx, model: answer.model, error: lastError });
+    }
+  }
+
+  const plan: BidPlan | null = decision ? toBid(decision, bidContext(facts)) : null;
+  const decisionMsg = await d.log.post({
+    v: 1, type: "lender-decision", agent: d.agent, atS: d.now(), factsSequence: factsMsg.sequence, factsSha256: factsSha,
+    promptVersion: "lender-v1", promptSha256: promptSha, attempts,
+    modelOutput: accepted ? accepted.output.slice(0, 6000) : null,
+    decision: decision ? JSON.parse(JSON.stringify(decision, replacer)) : null,
+    trustedRevenue: decision ? trustedRevenue(facts, decision) : null,
+    plan: plan ? JSON.parse(JSON.stringify(plan, replacer)) : null,
+    error: decision ? null : `no valid answer after ${MODEL_ATTEMPTS} attempts: ${lastError}`,
+  });
+
+  let bid: BidResult | null = null;
+  if (plan?.kind === "bid") bid = await d.bid({ maxPriceQ96: plan.maxPriceQ96, amountTinybar: plan.amountTinybar });
+  const outcome = await d.log.post({
+    v: 1, type: "lender-outcome", agent: d.agent, atS: d.now(), decisionSequence: decisionMsg.sequence,
+    result: bid ? (bid.status === "success" ? "bid accepted" : "bid rejected") : "no bid",
+    why: plan?.kind === "none" ? plan.why : decision ? null : "no valid decision",
+    bid: bid ? { txHash: bid.hash, status: bid.status, revert: bid.revert ?? null, gasUsed: bid.gasUsed ?? null } : null,
+  });
+  return { decision, plan, bid, factsSequence: factsMsg.sequence, decisionSequence: decisionMsg.sequence, outcomeSequence: outcome.sequence };
+}

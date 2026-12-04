@@ -1,0 +1,102 @@
+[
+ {
+  "name": "decision published after the bid",
+  "old": "  let bid: BidResult | null = null;\n  if (plan?.kind === \"bid\")",
+  "new": "  let bid: BidResult | null = null;\n  if (false)"
+ },
+ {
+  "name": "bid made even when the plan is none",
+  "old": "if (plan?.kind === \"bid\") bid = await d.bid({ maxPriceQ96: plan.maxPriceQ96, amountTinybar: plan.amountTinybar });",
+  "new": "if (plan) bid = await d.bid({ maxPriceQ96: (plan as any).maxPriceQ96 ?? 1n, amountTinybar: (plan as any).amountTinybar ?? 1n });"
+ },
+ {
+  "name": "decision log failure swallowed",
+  "old": "  const decisionMsg = await d.log.post({",
+  "new": "  const decisionMsg = await d.log.post({ ...{}, }).catch(() => ({ sequence: '0', bytes: 0 })) && await d.log.post({"
+ },
+ {
+  "name": "wrong facts hash",
+  "old": "const factsSha = factsHash(facts);",
+  "new": "const factsSha = factsHash({});"
+ },
+ {
+  "name": "decision points at wrong sequence",
+  "old": "factsSequence: factsMsg.sequence, factsSha256: factsSha,",
+  "new": "factsSequence: '0', factsSha256: factsSha,"
+ },
+ {
+  "name": "outcome points at wrong sequence",
+  "old": "decisionSequence: decisionMsg.sequence,\n    result:",
+  "new": "decisionSequence: '0',\n    result:"
+ },
+ {
+  "name": "only one attempt",
+  "old": "export const MODEL_ATTEMPTS = 2;",
+  "new": "export const MODEL_ATTEMPTS = 1;"
+ },
+ {
+  "name": "three attempts",
+  "old": "export const MODEL_ATTEMPTS = 2;",
+  "new": "export const MODEL_ATTEMPTS = 3;"
+ },
+ {
+  "name": "retry reason not passed",
+  "old": "const prompt = buildPrompt(facts, lastError);",
+  "new": "const prompt = buildPrompt(facts);"
+ },
+ {
+  "name": "attempt error not recorded",
+  "old": "attempts.push({ promptSha256: promptSha, outputSha256: sha256(answer.output), paymentTx: answer.paymentTx, model: answer.model, error: lastError });",
+  "new": "attempts.push({ promptSha256: promptSha, outputSha256: sha256(answer.output), paymentTx: answer.paymentTx, model: answer.model });"
+ },
+ {
+  "name": "payment not recorded",
+  "old": "attempts.push({ promptSha256: promptSha, outputSha256: sha256(answer.output), paymentTx: answer.paymentTx, model: answer.model });",
+  "new": "attempts.push({ promptSha256: promptSha, outputSha256: sha256(answer.output), paymentTx: '', model: answer.model });"
+ },
+ {
+  "name": "trusted counts the not-independent",
+  "old": "d.payerAssessments.filter((a) => a.independent)",
+  "new": "d.payerAssessments.filter((a) => !a.independent)"
+ },
+ {
+  "name": "trusted sum wrong",
+  "old": "reduce((n, a) => n + BigInt(totals[a].sumTinybar), 0n)",
+  "new": "reduce((n, a) => n + 1n, 0n)"
+ },
+ {
+  "name": "raw answer not kept",
+  "old": "modelOutput: accepted ? accepted.output.slice(0, 6000) : null,",
+  "new": "modelOutput: null,"
+ },
+ {
+  "name": "outcome result mislabelled",
+  "old": "bid.status === \"success\" ? \"bid accepted\" : \"bid rejected\"",
+  "new": "\"bid accepted\""
+ },
+ {
+  "name": "revert reason dropped",
+  "old": "revert: bid.revert ?? null,",
+  "new": "revert: null,"
+ },
+ {
+  "name": "timestamp not from clock",
+  "old": "type: \"lender-outcome\", agent: d.agent, atS: d.now(),",
+  "new": "type: \"lender-outcome\", agent: d.agent, atS: 0,"
+ },
+ {
+  "name": "clearing price ignored in context",
+  "old": "clearingPriceQ96: BigInt(a.clearingPriceQ96) };",
+  "new": "clearingPriceQ96: 0n };"
+ },
+ {
+  "name": "facts not published first",
+  "old": "const factsMsg = await d.log.post({ v: 1, type: \"lender-facts\", agent: d.agent, atS: d.now(), factsSha256: factsSha, ...enc });",
+  "new": "const factsMsg = { sequence: '0', bytes: 0 };"
+ },
+ {
+  "name": "no-valid-decision reason lost",
+  "old": "why: plan?.kind === \"none\" ? plan.why : decision ? null : \"no valid decision\",",
+  "new": "why: null,"
+ }
+]

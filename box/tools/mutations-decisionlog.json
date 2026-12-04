@@ -1,0 +1,32 @@
+[
+ {
+  "name": "size limit removed",
+  "old": "if (bytes > MAX_RECORD_BYTES) throw",
+  "new": "if (false) throw"
+ },
+ {
+  "name": "size limit off by one",
+  "old": "if (bytes > MAX_RECORD_BYTES) throw",
+  "new": "if (bytes >= MAX_RECORD_BYTES) throw"
+ },
+ {
+  "name": "always compress",
+  "old": "if (Buffer.byteLength(factsJson) <= PLAIN_LIMIT)",
+  "new": "if (false)"
+ },
+ {
+  "name": "plain limit off by one",
+  "old": "if (Buffer.byteLength(factsJson) <= PLAIN_LIMIT)",
+  "new": "if (Buffer.byteLength(factsJson) < PLAIN_LIMIT)"
+ },
+ {
+  "name": "decode ignores encoding",
+  "old": "return e.encoding === \"json\" ? e.payload : gunzipSync(Buffer.from(e.payload, \"base64\")).toString(\"utf8\");",
+  "new": "return e.payload;"
+ },
+ {
+  "name": "message sent before size check",
+  "old": "const message = JSON.stringify(record);\n    const bytes = Buffer.byteLength(message);\n    if (bytes > MAX_RECORD_BYTES) throw new Error(`the ${String(record.type)} record is ${bytes} bytes; the limit is ${MAX_RECORD_BYTES}`);\n    const { sequence } = await this.sink.submit(message);",
+  "new": "const message = JSON.stringify(record);\n    const bytes = Buffer.byteLength(message);\n    const { sequence } = await this.sink.submit(message);\n    if (bytes > MAX_RECORD_BYTES) throw new Error(`the ${String(record.type)} record is ${bytes} bytes; the limit is ${MAX_RECORD_BYTES}`);"
+ }
+]
