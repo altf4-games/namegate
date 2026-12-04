@@ -1,0 +1,127 @@
+[
+ {
+  "name": "source chain not checked",
+  "old": "if (message.sourceChainSelector != sourceChainSelector) {",
+  "new": "if (false) {"
+ },
+ {
+  "name": "sender not checked",
+  "old": "if (sender != sourceSender) revert UnauthorizedSender(sender, sourceSender);",
+  "new": ""
+ },
+ {
+  "name": "tokens accepted",
+  "old": "if (message.destTokenAmounts.length != 0) revert UnexpectedTokens();",
+  "new": ""
+ },
+ {
+  "name": "valid mandate for zero owner accepted (ccip)",
+  "old": "if (valid && owner == address(0)) revert ZeroAddress();\n\n        _apply(node, owner, valid, maxPrice, maxExposure, sourceTimestamp, false);",
+  "new": "_apply(node, owner, valid, maxPrice, maxExposure, sourceTimestamp, false);"
+ },
+ {
+  "name": "valid mandate for zero owner accepted (attestation)",
+  "old": "        if (a.valid && a.owner == address(0)) revert ZeroAddress();\n",
+  "new": ""
+ },
+ {
+  "name": "stale update applied",
+  "old": "if (timestamp <= lastAppliedAt[node]) {",
+  "new": "if (timestamp < lastAppliedAt[node]) {"
+ },
+ {
+  "name": "ordering ignored",
+  "old": "if (timestamp <= lastAppliedAt[node]) {",
+  "new": "if (false) {"
+ },
+ {
+  "name": "last applied not recorded",
+  "old": "        lastAppliedAt[node] = timestamp;\n",
+  "new": ""
+ },
+ {
+  "name": "previous agent kept on revocation",
+  "old": "if (previous != address(0) && (!valid || previous != owner)) delete _mandates[previous];",
+  "new": "if (previous != address(0) && previous != owner) delete _mandates[previous];"
+ },
+ {
+  "name": "previous agent kept when the name changes hands",
+  "old": "if (previous != address(0) && (!valid || previous != owner)) delete _mandates[previous];",
+  "new": "if (previous != address(0) && !valid) delete _mandates[previous];"
+ },
+ {
+  "name": "revocation cleared the payload owner instead of the bound one",
+  "old": "if (previous != address(0) && (!valid || previous != owner)) delete _mandates[previous];",
+  "new": "if (!valid) delete _mandates[owner]; else if (previous != address(0) && previous != owner) delete _mandates[previous];"
+ },
+ {
+  "name": "bound owner kept after revocation",
+  "old": "boundOwner[node] = valid ? owner : address(0);",
+  "new": "boundOwner[node] = owner;"
+ },
+ {
+  "name": "mandate not marked set",
+  "old": "_mandates[owner] = Mandate({set: true,",
+  "new": "_mandates[owner] = Mandate({set: false,"
+ },
+ {
+  "name": "price cap swapped with exposure",
+  "old": "Mandate({set: true, maxPrice: maxPrice, maxExposure: maxExposure,",
+  "new": "Mandate({set: true, maxPrice: maxExposure, maxExposure: maxPrice,"
+ },
+ {
+  "name": "too-old attestation accepted",
+  "old": "if (a.attestedAt + attestationValidityWindow < block.timestamp) {",
+  "new": "if (false) {"
+ },
+ {
+  "name": "future attestation accepted",
+  "old": "if (a.attestedAt > block.timestamp + attestationValidityWindow) {",
+  "new": "if (false) {"
+ },
+ {
+  "name": "threshold not enforced",
+  "old": "if (signatures.length < attestationThreshold) revert NotEnoughValidSignatures(signatures.length, attestationThreshold);",
+  "new": ""
+ },
+ {
+  "name": "unknown signers accepted",
+  "old": "if (!_isSigner(recovered)) revert UnknownSigner(recovered);",
+  "new": ""
+ },
+ {
+  "name": "duplicate or unsorted signatures accepted",
+  "old": "if (recovered <= previous) revert SignaturesNotSortedOrDuplicate();",
+  "new": ""
+ },
+ {
+  "name": "attestation digest ignores the cap",
+  "old": "abi.encode(ATTESTATION_TYPEHASH, a.node, a.owner, a.valid, a.maxPrice, a.maxExposure, a.attestedAt)",
+  "new": "abi.encode(ATTESTATION_TYPEHASH, a.node, a.owner, a.valid, a.maxPrice, uint256(0), a.attestedAt)"
+ },
+ {
+  "name": "appliedAt not recorded",
+  "old": "maxExposure: maxExposure, appliedAt: timestamp});",
+  "new": "maxExposure: maxExposure, appliedAt: 0});"
+ },
+ {
+  "name": "threshold zero allowed",
+  "old": "if (threshold == 0) revert ZeroThreshold();",
+  "new": ""
+ },
+ {
+  "name": "threshold above signers allowed",
+  "old": "if (threshold > signers.length) revert ThresholdExceedsSignerCount(threshold, signers.length);",
+  "new": ""
+ },
+ {
+  "name": "duplicate signers allowed",
+  "old": "if (signers[i] == signers[j]) revert DuplicateSigner(signers[i]);",
+  "new": ""
+ },
+ {
+  "name": "zero source sender allowed",
+  "old": "if (_sourceSender == address(0)) revert ZeroAddress();",
+  "new": ""
+ }
+]

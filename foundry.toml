@@ -25,6 +25,8 @@ remappings = [
   "blocknumberish/=lib/continuous-clearing-auction/lib/blocknumberish/",
   "@uniswap/v4-core/=lib/continuous-clearing-auction/lib/liquidity-launcher/lib/v4-core/",
   "continuous-clearing-auction/=lib/continuous-clearing-auction/src/",
+  "@chainlink/contracts-ccip/=node_modules/@chainlink/contracts-ccip/",
+  "@openzeppelin/contracts@5.0.2/=lib/continuous-clearing-auction/lib/openzeppelin-contracts/contracts/",
 ]
 
 [fuzz]
