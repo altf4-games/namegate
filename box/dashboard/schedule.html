@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Box Bond: who presses pay?</title>
+<meta name="description" content="Each coupon of the box's bond was paid by a call the contract scheduled for itself on Hedera. No keeper, no server.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 fill=%27%230f1211%27/%3E%3Crect x=%274%27 y=%274%27 width=%278%27 height=%278%27 fill=%27%23f0a030%27/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-page="schedule" data-verdict="loading">
+<nav id="panel" class="panel" aria-label="Pages"></nav>
+<main>
+  <section class="stage" aria-live="polite">
+    <p class="ask" id="ask"></p>
+    <p class="label">who pressed pay</p>
+    <canvas id="nobody" class="sign"></canvas>
+    <p class="plain" id="plain">Reading the servicer's events.</p>
+    <p class="plain small" id="facts"></p>
+    <figure class="photo">
+      <img src="img/front.png" alt="The front of the OptiPlex, rendered as LED dots" width="1398" height="336">
+      <figcaption>The box pays from its reserve. It does not have to be on for a coupon to be paid.</figcaption>
+    </figure>
+    <footer class="foot" id="foot"></footer>
+  </section>
+  <section class="side">
+    <div class="slot"><span class="led" id="led"></span><span class="slot-text" id="slot-text">reading the coupon chain</span></div>
+    <article class="tape" id="ticks"><p class="faint">reading the coupon chain</p></article>
+  </section>
+</main>
+<script type="module" src="schedule.js"></script>
+</body>
+</html>
