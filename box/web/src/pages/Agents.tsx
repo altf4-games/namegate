@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Sign, TONE } from "../ui/led";
-import { Ask, Say, Fold, Caveat, Tx, Ext, Loading } from "../ui/bits";
+import { Ask, Say, Caveat, Tx, Ext, Loading } from "../ui/bits";
+import { Page, Paper, PLine, PRule, PH, PFaint, PStamp, Chart } from "../ui/paper";
 import { CONFIG, LENDERS, replayTopic, preload, decodeFacts, hbar, istStamp } from "../lib/data";
 
 const STENCIL = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
@@ -23,8 +24,8 @@ function Track({ name, r, pick, onPick }: { name: string; r: Result; pick: numbe
   const a = Math.min(...ts), b = Math.max(...ts);
   const x = (t: number) => (r.cycles.length === 1 ? (x0 + x1) / 2 : x0 + ((t - a) / Math.max(1, b - a)) * (x1 - x0));
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label={`${name}: ${r.cycles.length} decision cycles`}>
-      <text x={0} y={y + 8} fontSize={26} fontWeight={850} fill={TONE.sand} fontFamily={STENCIL}>{name.toUpperCase()}</text>
+    <Chart min={560}><svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="group" aria-label={`${name}: ${r.cycles.length} decision cycles`}>
+      <text x={0} y={y + 8} fontSize={29.9} fontWeight={850} fill={TONE.sand} fontFamily={STENCIL}>{name.toUpperCase()}</text>
       <rect x={x0 - 10} y={y - 3} width={x1 - x0 + 20} height={6} fill={TONE.saffron} filter="url(#spray-s)" />
       {r.cycles.map((c, i) => {
         const k = kindOf(c);
@@ -42,9 +43,9 @@ function Track({ name, r, pick, onPick }: { name: string; r: Result; pick: numbe
           </g>
         );
       })}
-      <text x={x0} y={H - 4} className="mono" fontSize={12} fill={TONE.dust}>{istStamp(a)}</text>
-      <text x={x1} y={H - 4} textAnchor="end" className="mono" fontSize={12} fill={TONE.dust}>{istStamp(b)}</text>
-    </svg>
+      <text x={x0} y={H - 4} className="mono" fontSize={16.2} fill={TONE.dust}>{istStamp(a)}</text>
+      <text x={x1} y={H - 4} textAnchor="end" className="mono" fontSize={16.2} fill={TONE.dust}>{istStamp(b)}</text>
+    </svg></Chart>
   );
 }
 
@@ -58,7 +59,7 @@ function Cycle({ c, agent }: { c: any; agent: (typeof LENDERS)[number] }) {
   const clearing = f?.auction?.pricesPerTokenTinybar?.clearing ?? (f?.auction?.clearingPriceQ96 ? String(perToken(f.auction.clearingPriceQ96)) : null);
   const unaware = String(c.decision.body.promptVersion ?? "").endsWith("-unaware");
   return (
-    <section className="grid gap-6 border border-umber bg-soot p-5 lg:grid-cols-[1fr_1.2fr]">
+    <section className="grid gap-6 border border-umber bg-soot p-4 sm:p-5 xl:grid-cols-[1fr_1.2fr]">
       <div className="flex flex-col gap-4">
         <span className="font-mono text-[13px] text-dust">{istStamp(tsS(c.decision.consensusTimestamp))} · prompt {c.decision.body.promptVersion}{unaware ? " (mandate hidden from the model)" : ""}</span>
         <Sign text={d ? (d.action === "bid" ? "BID" : "ABSTAINED") : "NO ANSWER"} tone={d ? (d.action === "bid" ? "saffron" : "sand") : "vermilion"} className="h-[64px]" />
@@ -114,26 +115,43 @@ export function AgentsPage() {
   const done = Object.keys(results).length === LENDERS.length;
   const agent = LENDERS.find((a) => a.name === pick?.name);
   const cyc = pick ? results[pick.name]?.cycles[pick.i] : null;
-  return (
-    <div className="flex flex-col gap-8">
-      <section className="grid gap-6 lg:grid-cols-[1.2fr_1fr] lg:items-end">
-        <div className="flex flex-col gap-3">
-          <Ask>Why did the agent bid that?</Ask>
-          {all.length ? <Sign text={`${ok}/${all.length}`} tone={ok === all.length ? "saffron" : "vermilion"} className="h-[17vh] min-h-[90px]" /> : <Sign text="…" bare className="h-[17vh] min-h-[90px]" />}
-        </div>
-        <p className="text-[14px] leading-snug text-dust lg:text-right">checks passed, re-run in this browser from the agents' own Hedera topics{done ? "" : " (still replaying)"}</p>
+  const stage = (
+    <>
+      <section className="flex flex-col gap-3">
+        <Ask>Why did the agent bid that?</Ask>
+        {all.length ? <Sign text={`${ok}/${all.length}`} tone={ok === all.length ? "saffron" : "vermilion"} className="h-[15vh] min-h-[70px]" /> : <Sign text="..." bare className="h-[15vh] min-h-[70px]" />}
+        <p className="text-[13px] text-dust">checks passed, re-run in this browser from the agents' own Hedera topics{done ? "" : " (still replaying)"}</p>
       </section>
       <Say>Code gathers the facts, a model decides, and both are published to the agent's Hedera topic and reach consensus before the bid. Anyone can replay a decision; your browser just did.</Say>
       <div className="flex flex-col gap-2">
-        {LENDERS.map((a) => (results[a.name] ? (results[a.name].cycles.length ? <Track key={a.name} name={a.name} r={results[a.name]} pick={pick?.name === a.name ? pick.i : null} onPick={(i) => setPick({ name: a.name, i })} /> : <p key={a.name} className="font-mono text-[13px] text-vermilion">{a.name}: {results[a.name].problems?.join("; ") || "no cycles"}</p>) : <Loading key={a.name} what={`${a.name}'s topic`} />))}
-        <p className="flex flex-wrap gap-6 font-mono text-[12.5px] text-dust"><span><span className="text-saffron">●</span> bid placed</span><span>◌ abstained</span><span>✕ no bid sent</span><span>click a mark to open it</span></p>
+        {LENDERS.map((a) => (results[a.name] ? (results[a.name].cycles.length ? <Track key={a.name} name={a.name} r={results[a.name]} pick={pick?.name === a.name ? pick.i : null} onPick={(i) => setPick({ name: a.name, i })} /> : <p key={a.name} className="text-[13px] text-vermilion">{a.name}: {results[a.name].problems?.join("; ") || "no cycles"}</p>) : <Loading key={a.name} what={`${a.name}'s topic`} />))}
+        <p className="flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-dust"><span><span className="text-saffron">●</span> bid placed</span><span>◌ abstained</span><span>✕ no bid sent</span><span>click a mark, or a line on the receipt</span></p>
       </div>
       {cyc && agent && <Cycle c={cyc} agent={agent} />}
       <Caveat>Both lenders run on a timer on the borrower's own machine, every 30 minutes, each paying for its model call from its own account. An independent lender would run elsewhere. The ledger shows that a model call was paid for, not which model answered, and the model often judged badly.</Caveat>
-      <Fold title="Run the same checks from a terminal">
-        <p>npm run box:verify -- a &nbsp;·&nbsp; npm run box:verify -- b</p>
-        <p>ERC-8004 identities on Hedera testnet: lendera #250, lenderb #249, box #251</p>
-      </Fold>
-    </div>
+    </>
   );
+  const paper = (
+    <Paper slot={done ? `${Object.values(results).reduce((n, r) => n + r.cycles.length, 0)} decision cycles replayed` : "replaying the agents' topics"} led={!done ? "amber" : ok === all.length ? "green" : "red"} title="Decision log" sub="every cycle each lender published, newest first">
+      {LENDERS.map((a) => (
+        <div key={a.name}>
+          <PRule />
+          <PH>{a.name} · ERC-8004 #{a.id}</PH>
+          {(results[a.name]?.cycles ?? []).map((c, i) => ({ c, i })).reverse().map(({ c, i }) => {
+            const d = c.decision.body.decision;
+            const sel = pick?.name === a.name && pick.i === i;
+            const fail = c.checks.some((q: any) => !q.ok);
+            return (
+              <button key={i} type="button" onClick={() => setPick({ name: a.name, i })} className={`block w-full text-left hover:bg-[#d6d9d0] ${sel ? "bg-[#d6d9d0] font-bold" : ""}`}>
+                <PLine k={`${istStamp(tsS(c.decision.consensusTimestamp)).replace(" IST", "")} ${d ? d.action : "no answer"}`} v={fail ? <PStamp>CHECK FAILED</PStamp> : c.outcome.body.result} />
+              </button>
+            );
+          })}
+        </div>
+      ))}
+      <PRule />
+      <PFaint>From a terminal: npm run box:verify -- a (or b). Topics {LENDERS.map((a) => a.topic).join(", ")}.</PFaint>
+    </Paper>
+  );
+  return <Page stage={stage} paper={paper} />;
 }

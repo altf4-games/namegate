@@ -32,7 +32,7 @@ export function Receipt({ v, quote, now }: { v: any; quote: Quote; now: number }
         <Rule />
         <H>The coupons</H>
         <Line k="paid" v={`${String(c.couponsDone)} of ${String(c.couponCount)}`} />
-        <Line k="to bondholders" v={`${hbar(c.totalToDistributor)} HBAR`} cls="text-[18px] font-extrabold" />
+        <Line k="to bondholders" v={`${hbar(c.totalToDistributor)} HBAR`} cls="text-[15px] sm:text-[18px] font-extrabold" />
         <Line k="reserve now" v={`${hbar(c.reserve)} HBAR`} />
         {c.arrears > 0n && <Line k="arrears" v={`${hbar(c.arrears)} HBAR`} />}
         <Rule />

@@ -19,12 +19,13 @@ export const go = (key: string) => `#/${key === "loop" ? "" : key}`;
 
 function RouteLine({ current, status }: { current: string; status?: Partial<Record<StationKey, "ok" | "bad" | "wait">> }) {
   return (
-    <nav aria-label="Pages along the money's path" className="relative select-none">
+    <nav aria-label="Pages along the money's path" className="relative -mx-5 select-none overflow-x-auto px-5 md:mx-0 md:px-0">
+      <div className="min-w-[620px]">
       <div className="flex items-end justify-between gap-2 px-1 pb-1 font-mono text-[11px] uppercase tracking-[0.18em] text-dust">
-        <span>from the auction →</span>
+        <span className="hidden sm:inline">from the auction →</span>
         <span className="hidden md:inline">the borrower</span>
         <span className="hidden md:inline">the lenders</span>
-        <span>→ back to the box</span>
+        <span className="hidden sm:inline">→ back to the box</span>
       </div>
       <div className="relative h-[54px]">
         <LedRow tone="rust" className="absolute left-0 right-0 top-[14px] h-[5px]" />
@@ -46,13 +47,14 @@ function RouteLine({ current, status }: { current: string; status?: Partial<Reco
           })}
         </ol>
       </div>
+      </div>
     </nav>
   );
 }
 
 export function Shell({ current, children, status }: { current: string; children: ReactNode; status?: Partial<Record<StationKey, "ok" | "bad" | "wait">> }) {
   return (
-    <div className="mx-auto flex min-h-screen max-w-[1500px] flex-col px-5 pb-8 pt-4 md:px-10">
+    <div className="mx-auto flex min-h-screen max-w-[1500px] flex-col overflow-x-hidden px-5 pb-8 pt-4 md:px-10">
       <header className="mb-8 flex flex-col gap-3">
         <a href={go("loop")} className="w-fit font-mono text-[18px] font-extrabold uppercase leading-none tracking-[0.2em] text-sand hover:text-saffron" aria-label="Box Bond: the whole loop">
           Box Bond<span className="ml-3 font-text text-[13px] font-normal tracking-[0.3em] text-dust">the whole loop</span>

@@ -40,6 +40,9 @@ export function Sign({ text, tone = "saffron", bare = false, className = "", lab
       const cols = sample(text, rows)[0].length;
       const cell = Math.max(2, Math.floor(Math.min(h / rows, avail / cols)));
       draw(c, text, { rows, cell, dot: Math.max(2, Math.round(cell * 0.86)), on: bare ? UNLIT : TONE[tone], off: OFF, label: label ?? text });
+      // A narrow screen makes the sign shorter than its box: give the unused height back to the page
+      // (a margin, so the box's own height, which this reads, stays the same).
+      w.style.marginBottom = `${-Math.max(0, Math.floor(h - c.getBoundingClientRect().height))}px`;
     };
     render();
     const ro = new ResizeObserver(render);

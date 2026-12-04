@@ -40,8 +40,8 @@ export function Loop() {
       </section>
 
       <section aria-label="The loop, live" className="relative py-6">
-        <LedRow className="absolute left-0 right-0 top-[64px] h-[8px]" />
-        <ol className="relative grid grid-cols-2 gap-y-10 md:grid-cols-7">
+        <LedRow className="absolute left-0 right-0 top-[64px] hidden h-[8px] md:block" />
+        <ol className="relative grid grid-cols-2 gap-x-4 gap-y-10 sm:grid-cols-4 md:grid-cols-7">
           {STATIONS.map((s, i) => {
             const a = A[s.key];
             const col = a.ok === false ? TONE.vermilion : a.ok === null ? "transparent" : TONE.saffron;
