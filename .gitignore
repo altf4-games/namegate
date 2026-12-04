@@ -20,3 +20,4 @@ deployments/localhost/
 .env*
 box/auction-state.json
 box/auction-state-run1.json
+box/agent-state/
