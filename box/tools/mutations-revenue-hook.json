@@ -1,0 +1,22 @@
+[
+ {"name":"revenue limit not checked","old":"if (committed > limit) revert AboveRevenueLimit(committed, limit);","new":""},
+ {"name":"limit off by one (>=)","old":"if (committed > limit) revert","new":"if (committed >= limit) revert"},
+ {"name":"committed total not stored","old":"totalCommitted = committed;","new":""},
+ {"name":"limit ignores the multiple","old":"return Math.mulDiv(revenue.totalCredited(), revenueMultipleBps, BPS);","new":"return revenue.totalCredited();"},
+ {"name":"limit rounds up","old":"return Math.mulDiv(revenue.totalCredited(), revenueMultipleBps, BPS);","new":"return Math.mulDiv(revenue.totalCredited(), revenueMultipleBps, BPS, Math.Rounding.Ceil);"},
+ {"name":"limit counts only this bid","old":"uint256 committed = totalCommitted + amount;","new":"uint256 committed = amount;"},
+ {"name":"limit per owner instead of shared","old":"uint256 committed = totalCommitted + amount;","new":"uint256 committed = ownerTotal;"},
+ {"name":"revenue limit before the mandate","old":"        (bool set, uint256 capPerToken, uint256 capExposure) = mandates.mandateOf(owner);","new":"        if (totalCommitted + amount > revenueLimit()) revert AboveRevenueLimit(totalCommitted + amount, revenueLimit());\n        (bool set, uint256 capPerToken, uint256 capExposure) = mandates.mandateOf(owner);"},
+ {"name":"price cap dropped","old":"if (maxPrice > cap) revert PriceAboveMandate(maxPrice, cap);","new":""},
+ {"name":"exposure cap dropped","old":"if (ownerTotal > capExposure) revert ExposureAboveMandate(ownerTotal, capExposure);","new":""},
+ {"name":"owner spending not stored","old":"spent[owner] = ownerTotal;","new":""},
+ {"name":"any caller accepted","old":"if (auction == address(0) || msg.sender != auction) revert NotAuction(msg.sender);","new":""},
+ {"name":"sender may differ from owner","old":"if (sender != owner) revert SenderNotOwner(sender, owner);","new":""},
+ {"name":"eligibility ignored","old":"if (!eligibility.isAuthorized(owner)) revert NotEligible(owner);","new":""},
+ {"name":"missing mandate accepted","old":"if (!set) revert NoMandate(owner);","new":""},
+ {"name":"zero multiple accepted","old":"if (_revenueMultipleBps == 0) revert ZeroMultiple();","new":""},
+ {"name":"zero revenue source accepted","old":" || address(_revenue) == address(0)) revert ZeroAddress();","new":") revert ZeroAddress();"},
+ {"name":"anyone may bind","old":"if (msg.sender != deployer) revert NotDeployer();","new":""},
+ {"name":"rebinding allowed","old":"if (auction != address(0)) revert AlreadyBound();","new":""},
+ {"name":"event reports the old total","old":"emit BidValidated(owner, maxPrice, amount, ownerTotal, committed, limit);","new":"emit BidValidated(owner, maxPrice, amount, ownerTotal, totalCommitted - amount, limit);"}
+]

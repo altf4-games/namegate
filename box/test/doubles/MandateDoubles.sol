@@ -134,3 +134,12 @@ contract ControlledToken is ERC20 {
         super._update(from, to, value);
     }
 }
+
+/// Stand-in for BondServicer's `totalCredited`: the revenue its TPM-signed batches have credited so far.
+contract FakeRevenue {
+    uint256 public totalCredited;
+
+    function set(uint256 v) external {
+        totalCredited = v;
+    }
+}
