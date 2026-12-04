@@ -650,19 +650,39 @@ contract BondServicerTest is Test {
         assertEq(s.reserve(), 250);
     }
 
-    function test_constructionRefusesZeroAddressesAndEmptySchedules() public {
+    // One expected revert per test: with several `vm.expectRevert` + `new` pairs in one test, only the first was enforced
+    // (found by mutation: removing the period, coupon-count and operator checks left the combined test green).
+    function test_constructionRefusesZeroTrust() public {
         vm.expectRevert(BondServicer.BadConfig.selector);
         new BondServicer(address(0), EK, address(distributor), address(vault), ISSUER, OPERATOR, DUE, PERIOD, COUPONS);
+    }
+
+    function test_constructionRefusesZeroDistributor() public {
         vm.expectRevert(BondServicer.BadConfig.selector);
         new BondServicer(address(trust), EK, address(0), address(vault), ISSUER, OPERATOR, DUE, PERIOD, COUPONS);
+    }
+
+    function test_constructionRefusesZeroVault() public {
         vm.expectRevert(BondServicer.BadConfig.selector);
         new BondServicer(address(trust), EK, address(distributor), address(0), ISSUER, OPERATOR, DUE, PERIOD, COUPONS);
+    }
+
+    function test_constructionRefusesZeroIssuer() public {
         vm.expectRevert(BondServicer.BadConfig.selector);
         new BondServicer(address(trust), EK, address(distributor), address(vault), address(0), OPERATOR, DUE, PERIOD, COUPONS);
+    }
+
+    function test_constructionRefusesZeroOperator() public {
         vm.expectRevert(BondServicer.BadConfig.selector);
         new BondServicer(address(trust), EK, address(distributor), address(vault), ISSUER, address(0), DUE, PERIOD, COUPONS);
+    }
+
+    function test_constructionRefusesZeroPeriod() public {
         vm.expectRevert(BondServicer.BadConfig.selector);
         new BondServicer(address(trust), EK, address(distributor), address(vault), ISSUER, OPERATOR, DUE, 0, COUPONS);
+    }
+
+    function test_constructionRefusesZeroCoupons() public {
         vm.expectRevert(BondServicer.BadConfig.selector);
         new BondServicer(address(trust), EK, address(distributor), address(vault), ISSUER, OPERATOR, DUE, PERIOD, 0);
     }

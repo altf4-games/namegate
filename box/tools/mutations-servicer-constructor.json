@@ -1,0 +1,6 @@
+[
+ {"name":"zero period accepted","old":"if (period_ == 0 || couponCount_ == 0) revert BadConfig();","new":"if (couponCount_ == 0) revert BadConfig();"},
+ {"name":"zero coupon count accepted","old":"if (period_ == 0 || couponCount_ == 0) revert BadConfig();","new":"if (period_ == 0) revert BadConfig();"},
+ {"name":"zero operator accepted","old":" || operator_ == address(0)) revert BadConfig();","new":") revert BadConfig();"},
+ {"name":"zero trust accepted","old":"if (trust_ == address(0) || distributor_","new":"if (distributor_"}
+]
