@@ -550,8 +550,61 @@ async function settleRival() {
   console.log(`NGB (raw): rival ${await bal(w.account.address)}, seller ${await bal(op.address)}, auction ${await bal(auction)}`);
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// The standing auction with the RevenueBackedHook: fill it close to the borrower's revenue limit, show one bid
+// refused for going over it, and later show the same bid accepted once the box has earned more.
+// ---------------------------------------------------------------------------------------------------------------
+
+const limitOf = async () => {
+  const hook = state().hook as `0x${string}`;
+  const [committed, limit] = await Promise.all([
+    publicClient.readContract({ address: hook, abi: hookAbi, functionName: "totalCommitted" }),
+    publicClient.readContract({ address: hook, abi: hookAbi, functionName: "revenueLimit" }),
+  ]);
+  return { committed: committed as bigint, limit: limit as bigint };
+};
+const hb = (t: bigint) => `${(Number(t) / 1e8).toFixed(4)} HBAR`;
+
+async function rivalBidAt(label: string, priceQ96: bigint, amount: bigint) {
+  const w = rivalWallet();
+  const auction = state().auction as `0x${string}`;
+  return send(`rival: ${label}`, () =>
+    w.client.writeContract({ address: auction, abi: auctionAbi, functionName: "submitBid", args: [priceQ96, amount, w.account.address, "0x"], value: amount * 10_000_000_000n, account: w.account, chain: undefined, gas: 700_000n }),
+  );
+}
+
+async function standingFill() {
+  await waitForBlock(BigInt(state().startBlock!) + 1n);
+  const { a } = agents();
+  let l = await limitOf();
+  console.log(`revenue limit ${hb(l.limit)} (credited revenue x 1), committed ${hb(l.committed)} (${ist()})`);
+  await attestMandate("rival", rivalWallet().account.address, 60_000_000n, 600_000_000n); // room for the rival to fill most of the limit
+  const res: Record<string, Sent> = {};
+  res.rival = await rivalBidAt("fill (3.5 HBAR at 2x floor)", FLOOR * 2n, 350_000_000n);
+  res.lendera = await bidAs("a", "in-mandate bid (1.8 HBAR at 2x floor)", FLOOR * 2n, 180_000_000n);
+  l = await limitOf();
+  const room = l.limit > l.committed ? l.limit - l.committed : 0n;
+  const over = room + 20_000_000n; // 0.2 HBAR more than the room left, still inside lenderb's own 1 HBAR exposure cap
+  console.log(`after the fill: committed ${hb(l.committed)} of ${hb(l.limit)}, room ${hb(room)}; lenderb asks ${hb(over)}`);
+  res.lenderbOver = await bidAs("b", `bid over the revenue limit (${hb(over)} at 2x floor)`, FLOOR * 2n, over);
+  save({ overAmount: over.toString(), standingTxs: JSON.stringify(Object.fromEntries(Object.entries(res).map(([k, v]) => [k, { hash: v.hash, ok: v.ok, revert: v.revert }]))) });
+  l = await limitOf();
+  console.log(`committed ${hb(l.committed)} of ${hb(l.limit)} (read back)`);
+}
+
+/** After the box has settled more paid calls: the same bid again. */
+async function standingRetry() {
+  const over = BigInt(state().overAmount!);
+  const l = await limitOf();
+  console.log(`revenue limit now ${hb(l.limit)}, committed ${hb(l.committed)}, room ${hb(l.limit > l.committed ? l.limit - l.committed : 0n)}; lenderb asks ${hb(over)} again (${ist()})`);
+  const r = await bidAs("b", `the same bid after the box earned more (${hb(over)} at 2x floor)`, FLOOR * 2n, over);
+  save({ standingRetry: JSON.stringify({ hash: r.hash, ok: r.ok, revert: r.revert }) });
+  const after = await limitOf();
+  console.log(`committed ${hb(after.committed)} of ${hb(after.limit)} (read back)`);
+}
+
 const stage = process.argv[2];
-const table: Record<string, () => Promise<unknown>> = { prepare, plan, wait: waitReady, ready: async () => void (await ready()), open, bids, settle, revoke, window, settle2, restore, authorise: authoriseAuction, rival: rivalSetup, rivalbid: rivalBid, settlerival: settleRival };
+const table: Record<string, () => Promise<unknown>> = { prepare, plan, wait: waitReady, ready: async () => void (await ready()), open, bids, settle, revoke, window, settle2, restore, authorise: authoriseAuction, rival: rivalSetup, rivalbid: rivalBid, settlerival: settleRival, standingfill: standingFill, standingretry: standingRetry };
 if (!table[stage]) {
   console.error(`Usage: npm run box:auction -- ${Object.keys(table).join("|")}`);
   process.exit(1);
