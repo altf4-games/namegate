@@ -1,16 +1,20 @@
 // Runs a Uniswap CCA for the real NameGate bond (NGB) on Hedera testnet, with the mandate hook attached and two lender
 // agents bidding under different mandates. Stages (run `npm run box:auction -- <stage>`):
 //
-//   prepare  deploy the hook, authorise the seller, issue the bond to the seller.        (no CCIP needed)
-//   wait     poll until both agents are authorised by the compliance mirror AND have mandates on the mandate mirror.
-//   open     create the auction with the hook, bind it, authorise it, fund it, notify it.
+//   prepare  deploy the hook, issue the bond to the seller.                               (no CCIP needed)
+//   plan     fix the auction's parameters (start block far enough ahead for CCIP) and predict its address with the
+//            factory's own getAddress, so its ENS name can be registered before the contract exists.
+//   wait     poll until the agents, the seller and the auction are authorised by the compliance mirror AND the agents
+//            have mandates on the mandate mirror.
+//   open     create the auction from the planned parameters, check it landed at the predicted address, bind the hook,
+//            fund it, notify it.
 //   bids     the four bids: one allowed and one over the price cap, one allowed and one over the exposure cap.
 //   settle   after the auction ends: checkpoint, exit, claim, sweep. Reads every balance back.
-//   revoke   undo the stand-in authorisations (seller, auction) made through the attestation path.
+//   revoke   revoke the earlier fabricated-node attestation for the seller (left over from the first attempt).
 //
-// STAND-INS, flagged: the seller (the operator account) and the auction contract are authorised on the compliance mirror
-// through its 2-of-3 threshold-attestation path with fabricated nodes, not ENS names (neither is a person). The two
-// AGENTS are authorised the real way: their ENS records, read by NameGate's beacon and carried over CCIP.
+// Everyone who touches the bond is authorised the real way: an ENS name under namegate.eth whose owner is that address,
+// with compliance records read by NameGate's beacon and carried over CCIP (the two agents, the seller account and the
+// auction contract; the issuer acts as KYC provider for the last two, which are venues, not people).
 // The CCA factory is the one deployed unmodified during the smoke tests; it has no protocol fee controller.
 
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -129,7 +133,6 @@ async function prepare() {
     save({ hook });
     console.log(`hook ${hook}`);
   }
-  await attest(op.address, "seller", true);
   const balance = (await publicClient.readContract({ address: bond, abi: bondErc20Abi, functionName: "balanceOf", args: [op.address] })) as bigint;
   if (balance < SUPPLY_RAW) {
     const supplyBefore = await publicClient.readContract({ address: bond, abi: bondErc20Abi, functionName: "totalSupply" });
@@ -152,6 +155,13 @@ async function ready(): Promise<boolean> {
     console.log(`${ag.label} ${ag.account.address}: eligible=${eligible} mandate set=${set} maxPrice=${maxPrice} maxExposure=${maxExposure}`);
     ok &&= eligible && set;
   }
+  const venues: [string, `0x${string}` | undefined][] = [["seller", getIssuerAccount().address], ["auction", state().predictedAuction as `0x${string}` | undefined]];
+  for (const [name, addr] of venues) {
+    if (!addr) { console.log(`${name}: not planned yet`); ok = false; continue; }
+    const eligible = await publicClient.readContract({ address: need("MIRROR_ADDRESS"), abi: mirrorAbi, functionName: "isAuthorized", args: [addr] });
+    console.log(`${name} ${addr}: eligible=${eligible}`);
+    ok &&= eligible;
+  }
   return ok;
 }
 
@@ -161,7 +171,32 @@ async function waitReady() {
     if (Date.now() > deadline) throw new Error("agents not ready after 40 minutes");
     await new Promise((r) => setTimeout(r, 30_000));
   }
-  console.log("both agents are authorised and have mandates, from ENS over CCIP");
+  console.log("agents, seller and auction are authorised, and the agents have mandates, all from ENS over CCIP");
+}
+
+const configTypes = parseAbiParameters("(address currency, address tokensRecipient, address fundsRecipient, uint64 startBlock, uint64 endBlock, uint64 claimBlock, uint256 tickSpacing, address validationHook, uint256 floorPrice, uint128 requiredCurrencyRaised, bytes auctionStepsData)");
+const getAddressAbi = parseAbi(["function getAddress(address token, uint256 amount, bytes configData, bytes32 salt, address sender) view returns (address)"]);
+
+async function plan() {
+  const op = getIssuerAccount();
+  const bond = need("BOND_ADDRESS");
+  const hook = state().hook as `0x${string}`;
+  if (!hook) throw new Error("run prepare first");
+  const lead = BigInt(process.env.AUCTION_LEAD_BLOCKS ?? "800"); // 2 s blocks: 800 is about 27 minutes, to cover CCIP
+  const cur = await publicClient.getBlockNumber();
+  const start = cur + lead;
+  const end = start + 70n;
+  const params = {
+    currency: "0x0000000000000000000000000000000000000000" as `0x${string}`,
+    tokensRecipient: op.address, fundsRecipient: op.address,
+    startBlock: start, endBlock: end, claimBlock: end,
+    tickSpacing: TICK, validationHook: hook, floorPrice: FLOOR, requiredCurrencyRaised: 1n, auctionStepsData: encodeAbiParametersPacked(10_000_000n / 70n, 70n),
+  };
+  const config = encodeAbiParameters(configTypes, [params as never]);
+  const salt = keccak256(toHex(`boxbond-auction-${Date.now()}`));
+  const predicted = await publicClient.readContract({ address: CCA_FACTORY_TESTNET, abi: getAddressAbi, functionName: "getAddress", args: [bond, SUPPLY_RAW, config, salt, op.address] });
+  save({ config, salt, predictedAuction: predicted, startBlock: start.toString(), endBlock: end.toString() });
+  console.log(`planned: auction ${predicted}, blocks ${start}..${end} (now ${cur}), sender ${op.address}`);
 }
 
 async function open() {
@@ -169,35 +204,23 @@ async function open() {
   const wallet = getWalletClient();
   const bond = need("BOND_ADDRESS");
   const hook = state().hook as `0x${string}`;
-  if (!hook) throw new Error("run prepare first");
+  const st = state();
+  if (!st.config || !st.predictedAuction) throw new Error("run plan first");
   const cur = await publicClient.getBlockNumber();
-  const start = cur + 25n;
-  const end = start + 70n;
-  const steps = encodeAbiParametersPacked(10_000_000n / 70n, 70n);
-  const params = {
-    currency: "0x0000000000000000000000000000000000000000" as `0x${string}`,
-    tokensRecipient: op.address, fundsRecipient: op.address,
-    startBlock: start, endBlock: end, claimBlock: end,
-    tickSpacing: TICK, validationHook: hook, floorPrice: FLOOR, requiredCurrencyRaised: 1n, auctionStepsData: steps,
-  };
-  const config = encodeAbiParameters(
-    parseAbiParameters("(address currency, address tokensRecipient, address fundsRecipient, uint64 startBlock, uint64 endBlock, uint64 claimBlock, uint256 tickSpacing, address validationHook, uint256 floorPrice, uint128 requiredCurrencyRaised, bytes auctionStepsData)"),
-    [params as never],
-  );
-  const salt = keccak256(toHex(`boxbond-auction-${Date.now()}`));
+  if (cur + 3n >= BigInt(st.startBlock!)) throw new Error(`the planned start block ${st.startBlock} is too close or past (now ${cur}); run plan again`);
   const c = await report("factory.create (auction for the real bond, hook attached)", () =>
-    wallet.writeContract({ address: CCA_FACTORY_TESTNET, abi: factoryAbi, functionName: "create", args: [bond, SUPPLY_RAW, config, salt], account: op, chain: undefined, gas: 4_500_000n }),
+    wallet.writeContract({ address: CCA_FACTORY_TESTNET, abi: factoryAbi, functionName: "create", args: [bond, SUPPLY_RAW, st.config as `0x${string}`, st.salt as `0x${string}`], account: op, chain: undefined, gas: 4_500_000n }),
   );
   if (c.status !== "success") throw new Error("create reverted");
   const receipt = await publicClient.getTransactionReceipt({ hash: c.hash });
   const ev = parseEventLogs({ abi: factoryAbi, logs: receipt.logs, eventName: "AuctionCreated" })[0];
   const auction = ev.args.auction as `0x${string}`;
-  save({ auction, startBlock: start.toString(), endBlock: end.toString() });
-  console.log(`auction ${auction}, blocks ${start}..${end}`);
+  if (auction.toLowerCase() !== st.predictedAuction.toLowerCase()) throw new Error(`auction landed at ${auction}, not the predicted ${st.predictedAuction}`);
+  save({ auction });
+  console.log(`auction ${auction} (the address its ENS name was registered for), blocks ${st.startBlock}..${st.endBlock}`);
 
   const bind = await report("hook.bindAuction", () => wallet.writeContract({ address: hook, abi: hookAbi, functionName: "bindAuction", args: [auction], account: op, chain: undefined, gas: 150_000n }));
   if (bind.status !== "success") throw new Error("bind reverted");
-  await attest(auction, "auction", true);
   const t = await report("transfer 5 NGB to the auction", () =>
     wallet.writeContract({ address: bond, abi: erc20TransferAbi, functionName: "transfer", args: [auction, SUPPLY_RAW], account: op, chain: undefined, gas: 2_000_000n }),
   );
@@ -281,11 +304,10 @@ async function settle() {
 async function revoke() {
   const op = getIssuerAccount();
   await attest(op.address, "seller", false);
-  if (state().auction) await attest(state().auction as `0x${string}`, "auction", false);
 }
 
 const stage = process.argv[2];
-const table: Record<string, () => Promise<unknown>> = { prepare, wait: waitReady, ready: async () => void (await ready()), open, bids, settle, revoke };
+const table: Record<string, () => Promise<unknown>> = { prepare, plan, wait: waitReady, ready: async () => void (await ready()), open, bids, settle, revoke };
 if (!table[stage]) {
   console.error(`Usage: npm run box:auction -- ${Object.keys(table).join("|")}`);
   process.exit(1);
