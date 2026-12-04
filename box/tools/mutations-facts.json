@@ -1,0 +1,22 @@
+[
+ {"name":"every message counts as revenue","old":"if (body.type === \"revenue\") {","new":"if (true) {"},
+ {"name":"unreadable message aborts","old":"      } catch {\n        continue;\n      }","new":"      } catch {\n        throw new Error('bad');\n      }"},
+ {"name":"payer debit read from the wrong account","old":"const debit = t?.transfers?.find((x) => x.account === r.payer)?.amount;","new":"const debit = t?.transfers?.find((x) => x.account === payToAccount)?.amount;"},
+ {"name":"servicer credit read from the payer","old":"const credit = t?.transfers?.find((x) => x.account === payToAccount)?.amount;","new":"const credit = t?.transfers?.find((x) => x.account === r.payer)?.amount;"},
+ {"name":"missing transaction not recorded as absent","old":"onLedger: t ? {","new":"onLedger: true ? {"},
+ {"name":"totals count not incremented","old":"t.count += 1;","new":""},
+ {"name":"totals sum drops amounts","old":"t.sumTinybar += BigInt(r.amountTinybar);","new":"t.sumTinybar += 1n;"},
+ {"name":"first time uses max","old":"t.firstAtS = Math.min(t.firstAtS, r.at);","new":"t.firstAtS = Math.max(t.firstAtS, r.at);"},
+ {"name":"last time uses min","old":"t.lastAtS = Math.max(t.lastAtS, r.at);","new":"t.lastAtS = Math.min(t.lastAtS, r.at);"},
+ {"name":"funders include non-senders","old":"filter((x) => x.amount < 0 && !NETWORK_ACCOUNTS.has(x.account) && x.account !== account)","new":"filter((x) => !NETWORK_ACCOUNTS.has(x.account) && x.account !== account)"},
+ {"name":"funders counted even when nothing was received","old":"return mine > 0 ? (t.transfers","new":"return true ? (t.transfers"},
+ {"name":"network accounts shown","old":"filter((x) => !NETWORK_ACCOUNTS.has(x.account) && x.amount !== 0).map((x) => ({ account: x.account, tinybar","new":"filter((x) => x.amount !== 0).map((x) => ({ account: x.account, tinybar"},
+ {"name":"related transfers never found","old":"(t.transfers ?? []).filter((x) => relatedIds.has(x.account) && x.amount !== 0)","new":"(t.transfers ?? []).filter((x) => false)"},
+ {"name":"related funder expanded","old":"if (relatedIds.has(f)) continue;","new":""},
+ {"name":"no second level","old":"if (depth > 1) {","new":"if (false) {"},
+ {"name":"no source recorded for mirror","old":"this.sources.push({ ref: url, sha256: sha256(r.text) });","new":""},
+ {"name":"source hash of the wrong thing","old":"this.sources.push({ ref: url, sha256: sha256(r.text) });","new":"this.sources.push({ ref: url, sha256: sha256(url) });"},
+ {"name":"http error ignored","old":"if (Math.floor(r.status / 100) !== 2) throw new Error(`HTTP ${r.status} from ${url}`);","new":""},
+ {"name":"txid wrong","old":"return `${account}-${seconds}-${nanos}`;","new":"return `${account}-${seconds}.${nanos}`;"},
+ {"name":"spent read for the wrong agent","old":"const spent = await chain.hookSpent(hook, cfg.agent.evmAddress);","new":"const spent = await chain.hookSpent(hook, cfg.servicer);"}
+]
