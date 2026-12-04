@@ -53,6 +53,12 @@ export const hookAbi = parseAbi([
   "function auction() view returns (address)",
   "function tokenUnit() view returns (uint256)",
   "function priceCapQ96(uint256 capPerToken) view returns (uint256)",
+  // RevenueBackedHook only:
+  "function totalCommitted() view returns (uint256)",
+  "function revenueLimit() view returns (uint256)",
+  "function revenueMultipleBps() view returns (uint256)",
+  "function revenue() view returns (address)",
+  "error AboveRevenueLimit(uint256 totalCommitted, uint256 revenueLimit)",
   "error NotAuction(address caller)",
   "error SenderNotOwner(address sender, address owner)",
   "error NotEligible(address owner)",

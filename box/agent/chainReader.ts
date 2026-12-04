@@ -114,6 +114,17 @@ export function realChainReader(d: RealChainDeps): ChainReader {
     },
     hookSpent: async (hook, agentEvm) => (await r<bigint>(hook, hookAbi, "spent", [agentEvm])).toString(),
     hookOf: (auction) => r<string>(auction, auctionAbi, "validationHook"),
+    async hookRevenueLimit(hook) {
+      // A MandateValidationHook has no revenueLimit(); reading it reverts, which means "no limit".
+      try {
+        const [committed, limit, bps, source] = await Promise.all([
+          r<bigint>(hook, hookAbi, "totalCommitted"), r<bigint>(hook, hookAbi, "revenueLimit"), r<bigint>(hook, hookAbi, "revenueMultipleBps"), r<string>(hook, hookAbi, "revenue"),
+        ]);
+        return { committedTinybar: committed.toString(), limitTinybar: limit.toString(), multipleBps: bps.toString(), revenueSource: source };
+      } catch {
+        return null;
+      }
+    },
     async ensMandate(ensName) {
       const node = namehash(ensName);
       const read = (key: string) => d.sepolia.readContract({ address: d.ensResolver, abi: textAbi, functionName: "text", args: [node, key] });

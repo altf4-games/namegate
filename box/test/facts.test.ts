@@ -18,6 +18,7 @@ const chain: ChainReader = {
   mandateOnChain: async () => ({ set: true, maxPricePerToken: "30", maxExposure: "300" }),
   hookSpent: async (_hook, agent) => (agent === "0xAAA" ? "7" : "0"),
   hookOf: async () => "0xHOOK",
+  hookRevenueLimit: async () => ({ committedTinybar: "400", limitTinybar: "1000", multipleBps: "10000", revenueSource: "0xSERV" }),
   ensMandate: async () => ({ maxPrice: "30", maxExposure: "300" }),
   tinybarPerUsd: async () => "400000000",
   batchEvents: async () => [{ nonce: "1", credited: "10" }],
@@ -277,4 +278,14 @@ test("a receipt disagrees with the ledger if the payer was debited a different a
   const f = (await gatherFacts(CFG, chain, recWith(r), 5000)) as { revenue: { ledgerCheck: { agreeing: number; notAgreeing: Array<{ id: string }> } } };
   assert.deepEqual(f.revenue.ledgerCheck.notAgreeing.map((x) => x.id), ["r1", "r2"]);
   assert.equal(f.revenue.ledgerCheck.agreeing, 1);
+});
+
+test("the auction facts carry the borrower's revenue limit and the room left under it, or null for a hook without one", async () => {
+  const f = (await gatherFacts(CFG, chain, rec(), 5000)) as { auction: { revenueLimit: Record<string, string> | null } };
+  assert.deepEqual(f.auction.revenueLimit, { committedTinybar: "400", limitTinybar: "1000", multipleBps: "10000", revenueSource: "0xSERV", roomTinybar: "600", note: f.auction.revenueLimit!.note });
+  assert.match(f.auction.revenueLimit!.note, /all bidders together/);
+  const over = (await gatherFacts(CFG, { ...chain, hookRevenueLimit: async () => ({ committedTinybar: "1200", limitTinybar: "1000", multipleBps: "10000", revenueSource: "0xSERV" }) }, rec(), 5000)) as { auction: { revenueLimit: Record<string, string> } };
+  assert.equal(over.auction.revenueLimit.roomTinybar, "0");
+  const none = (await gatherFacts(CFG, { ...chain, hookRevenueLimit: async () => null }, rec(), 5000)) as { auction: { revenueLimit: unknown } };
+  assert.equal(none.auction.revenueLimit, null);
 });

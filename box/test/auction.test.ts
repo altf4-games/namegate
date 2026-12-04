@@ -25,3 +25,20 @@ test("every divisor of the total packs to exactly the total", () => {
     assert.equal(BigInt("0x" + s.slice(2, 8)) * BigInt("0x" + s.slice(8)), TOTAL_MPS);
   }
 });
+
+import { encodeErrorResult } from "viem";
+import { decodeAuctionRevert, hookAbi, auctionErrorsAbi } from "../src/auction.js";
+
+const wrapped = (errorName: string, args: readonly unknown[]) =>
+  encodeErrorResult({ abi: auctionErrorsAbi, errorName: "ValidationHookCallFailed", args: [encodeErrorResult({ abi: hookAbi, errorName: errorName as never, args: args as never })] });
+
+test("a hook rejection wrapped by the auction is named with its numbers: mandate price, exposure, and the revenue limit", () => {
+  assert.equal(decodeAuctionRevert(wrapped("PriceAboveMandate", [5n, 4n])), "ValidationHookCallFailed → PriceAboveMandate(5, 4)");
+  assert.equal(decodeAuctionRevert(wrapped("ExposureAboveMandate", [7n, 6n])), "ValidationHookCallFailed → ExposureAboveMandate(7, 6)");
+  assert.equal(decodeAuctionRevert(wrapped("AboveRevenueLimit", [600n, 558n])), "ValidationHookCallFailed → AboveRevenueLimit(600, 558)");
+});
+
+test("the auction's own errors are named, and unknown data says so", () => {
+  assert.equal(decodeAuctionRevert(encodeErrorResult({ abi: auctionErrorsAbi, errorName: "BidMustBeAboveClearingPrice" })), "BidMustBeAboveClearingPrice()");
+  assert.match(decodeAuctionRevert("0xdeadbeef"), /unrecognised revert data 0xdeadbeef/);
+});

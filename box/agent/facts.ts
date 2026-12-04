@@ -26,6 +26,8 @@ export interface ChainReader {
   mandateOnChain(agentEvm: string): Promise<{ set: boolean; maxPricePerToken: string; maxExposure: string }>;
   hookSpent(auctionHook: string, agentEvm: string): Promise<string>;
   hookOf(auction: string): Promise<string>;
+  /** The RevenueBackedHook's limit (null when the auction's hook has none). */
+  hookRevenueLimit(hook: string): Promise<{ committedTinybar: string; limitTinybar: string; multipleBps: string; revenueSource: string } | null>;
   ensMandate(ensName: string): Promise<{ maxPrice: string; maxExposure: string }>;
   /** Tinybar that one US dollar is worth, from the network's exchange-rate system contract. */
   tinybarPerUsd(): Promise<string>;
@@ -166,6 +168,12 @@ export async function gatherFacts(cfg: FactsConfig, chain: ChainReader, rec: Rec
 
   const hook = await chain.hookOf(cfg.auction);
   const spent = await chain.hookSpent(hook, cfg.agent.evmAddress);
+  const rl = rec.note(`chain: revenue limit of hook ${hook}`, await chain.hookRevenueLimit(hook));
+  const revenueLimit = rl && {
+    ...rl,
+    roomTinybar: (BigInt(rl.limitTinybar) > BigInt(rl.committedTinybar) ? BigInt(rl.limitTinybar) - BigInt(rl.committedTinybar) : 0n).toString(),
+    note: "everything committed in this auction by all bidders together may not exceed limitTinybar, which is the borrower servicer's credited (chip-signed) revenue times multipleBps / 10,000, read at each bid; a bid over the room left is rejected on chain",
+  };
   rec.note(`chain: hook ${hook} exposure spent by ${cfg.agent.evmAddress}`, spent);
 
   const batches = rec.note(`chain: BatchSettled events of ${cfg.servicer}`, await chain.batchEvents(cfg.servicer));
@@ -283,7 +291,7 @@ export async function gatherFacts(cfg: FactsConfig, chain: ChainReader, rec: Rec
       note: "prices are tinybar per whole token; the on-chain mirror is what the auction's hook enforces; ENS records reach it by CCIP with a delay",
     },
     bond: { address: cfg.bond, ...bond },
-    auction: { address: cfg.auction, hook, currentBlock: String(block), ...auction, pricesPerTokenTinybar: perToken(auction), bidsSoFar: bids },
+    auction: { address: cfg.auction, hook, currentBlock: String(block), ...auction, pricesPerTokenTinybar: perToken(auction), revenueLimit, bidsSoFar: bids },
     exchangeRate: { tinybarPerUsd },
     borrower: { servicer: { address: cfg.servicer, ...srv }, relatedAccounts: related, settledBatches: summariseBatches(batches), chip },
     revenue: {

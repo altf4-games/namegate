@@ -131,13 +131,21 @@ async function prepare() {
   const wallet = getWalletClient();
   const bond = need("BOND_ADDRESS");
   if (!state().hook) {
-    const hookArt = load("MandateValidationHook");
-    const data = encodeDeployData({ abi: hookArt.abi, bytecode: hookArt.bytecode.object, args: [need("MANDATE_MIRROR_ADDRESS"), need("MIRROR_ADDRESS"), TOKEN_UNIT] });
-    const d = await report("deploy MandateValidationHook", () => wallet.sendTransaction({ account: op, chain: undefined, data, gas: 2_000_000n }));
+    // HOOK_KIND=revenue deploys RevenueBackedHook: the mandate checks plus a cap on everything committed at
+    // REVENUE_MULTIPLE_BPS (default 10,000 = 1x) of the revenue the servicer credited from TPM-signed batches.
+    const revenueKind = process.env.HOOK_KIND === "revenue";
+    const name = revenueKind ? "RevenueBackedHook" : "MandateValidationHook";
+    const hookArt = load(name);
+    const servicer = (process.env.BOND_SERVICER_ADDRESS ?? "0x1349632fef7db1070061e5d76c3d2bcff52ecef6") as `0x${string}`;
+    const args = revenueKind
+      ? [need("MANDATE_MIRROR_ADDRESS"), need("MIRROR_ADDRESS"), servicer, TOKEN_UNIT, BigInt(process.env.REVENUE_MULTIPLE_BPS ?? "10000")]
+      : [need("MANDATE_MIRROR_ADDRESS"), need("MIRROR_ADDRESS"), TOKEN_UNIT];
+    const data = encodeDeployData({ abi: hookArt.abi, bytecode: hookArt.bytecode.object, args });
+    const d = await report(`deploy ${name}`, () => wallet.sendTransaction({ account: op, chain: undefined, data, gas: 2_500_000n }));
     if (d.status !== "success") throw new Error("hook deployment reverted");
     const hook = (await publicClient.getTransactionReceipt({ hash: d.hash })).contractAddress!;
-    save({ hook });
-    console.log(`hook ${hook}`);
+    save({ hook, hookKind: name });
+    console.log(`hook ${hook} (${name})`);
   }
   const balance = (await publicClient.readContract({ address: bond, abi: bondErc20Abi, functionName: "balanceOf", args: [op.address] })) as bigint;
   if (balance < SUPPLY_RAW) {
