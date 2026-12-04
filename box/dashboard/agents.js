@@ -88,7 +88,7 @@ function renderScore() {
   draw($("score"), `${ok}/${all.length}`, { rows: 11, fit: Math.round(fit * 0.6), on: color, off: OFF });
   document.body.dataset.verdict = ok === all.length ? "COVERED" : "STALLED";
   const cycles = [...results.values()].reduce((n, r) => n + r.cycles.length, 0);
-  $("plain").textContent = `Each lender agent posts the facts it was shown and its model's decision to its own Hedera topic, and both reach consensus before it bids. Your browser just fetched ${cycles} cycles from the mirror node and re-ran every check: the facts hash, the prompt rebuilt from the facts, the decision parsed from the model's raw answer, the bid recomputed from the decision, and the order of facts, decision and bid on the ledger.`;
+  $("plain").textContent = `Each lender agent posts the facts it was shown and its model's decision to its own Hedera topic, and both reach consensus before it bids. Your browser just fetched ${cycles} cycles from the mirror node and re-ran every check: the facts hash, the prompt rebuilt from the facts, the decision parsed from the model's raw answer, the bid recomputed from the decision, and the order of facts, decision and bid on the ledger. Both lenders run on a timer on the borrower's own machine, every 30 minutes (lendera on the hour and half hour, lenderb a quarter past); their keys sit in that box's files, and each pays for its model call from its own account. That puts the lenders on the same box as the borrower, which is a weakness, not a feature: an independent lender would run elsewhere.`;
   $("led").className = `led ${ok === all.length ? "green" : "red"}`;
   $("slot-text").textContent = `${cycles} decision cycles · ${ok} of ${all.length} checks pass`;
 }
