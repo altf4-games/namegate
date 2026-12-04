@@ -46,10 +46,11 @@ async function accountOf(evm: string): Promise<string> {
 
 /** Sends HBAR from `from` to a fresh key's alias (which creates the account) and returns that wallet. */
 async function fundNew(role: string, funderLabel: string, from: { accountId: string; keyHex: string }, hbar: number): Promise<Wallet> {
+  const tiny = Math.round(hbar * 1e8); // whole tinybars: 0.08 * 2 + 0.05 is not exactly 0.21 in floating point
   const key = SdkKey.generateECDSA();
   const evm = key.publicKey.toEvmAddress();
   const client = hederaClient({ network: "testnet", accountId: from.accountId, privateKeyHex: from.keyHex });
-  const tx = await new TransferTransaction().addHbarTransfer(from.accountId, new Hbar(-hbar)).addHbarTransfer(AccountId.fromEvmAddress(0, 0, evm), new Hbar(hbar)).execute(client);
+  const tx = await new TransferTransaction().addHbarTransfer(from.accountId, Hbar.fromTinybars(-tiny)).addHbarTransfer(AccountId.fromEvmAddress(0, 0, evm), Hbar.fromTinybars(tiny)).execute(client);
   await tx.getReceipt(client);
   client.close();
   const account = await accountOf(`0x${evm}`);
@@ -79,7 +80,7 @@ async function main() {
   for (let i = 0; i < num("DIRECT_WALLETS", 3); i++) direct.push(await fundNew("direct", "issuer", issuer, hbar));
   const hop: Wallet[] = [];
   if (num("HOP_WALLETS", 2) > 0) {
-    const mid = await fundNew("intermediary", "issuer", issuer, hbar * num("HOP_WALLETS", 2) + 0.05);
+    const mid = await fundNew("intermediary", "issuer", issuer, (hbar + 1.3) * num("HOP_WALLETS", 2)); // each new account costs its payer about 1 HBAR in creation fees
     const midFrom = { accountId: mid.account, keyHex: `0x${mid.key.toStringRaw()}` };
     for (let i = 0; i < num("HOP_WALLETS", 2); i++) hop.push(await fundNew("hop", `intermediary ${mid.account}`, midFrom, hbar));
     log({ intermediary: mid.account });
