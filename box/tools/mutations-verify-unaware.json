@@ -1,0 +1,4 @@
+[
+ {"name":"verifier ignores the logged variant","old":"d.promptVersion === PROMPT_VERSION_UNAWARE ? \"unaware\" : \"standard\"","new":"\"standard\""},
+ {"name":"verifier always rebuilds unaware","old":"d.promptVersion === PROMPT_VERSION_UNAWARE ? \"unaware\" : \"standard\"","new":"\"unaware\""}
+]

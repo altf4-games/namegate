@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { runLender, MODEL_ATTEMPTS, type LenderDeps } from "../agent/lender.js";
 import { DecisionLog, MAX_RECORD_BYTES, decodeFacts, encodeFacts, type LogSink } from "../agent/decisionLog.js";
-import { sha256 } from "../agent/decision.js";
+import { buildPrompt, PROMPT_VERSION, PROMPT_VERSION_UNAWARE, sha256 } from "../agent/decision.js";
 
 const Q96 = 1n << 96n;
 const TICK = Q96 / 10n;
@@ -206,4 +206,20 @@ test("a bid that cannot be sent (no funds) still gets an outcome record that say
   assert.match(outcome.bid.revert, /exceeds the balance/);
   assert.ok(!outcome.bid.revert.includes("more lines"), "first line only");
   assert.equal(r.bid?.status, "not sent");
+});
+
+test("the unaware variant asks with the unaware prompt and the decision record says so; the standard run says lender-v4", async () => {
+  const facts = baseFacts({ mandate: { onChainMirror: { set: true, maxPricePerToken: "30000000", maxExposure: "300000000" } } });
+  const u = harness({ facts });
+  u.deps.variant = "unaware";
+  await runLender(u.deps);
+  assert.equal(u.prompts[0], buildPrompt(facts, undefined, "unaware"));
+  assert.ok(!/mandate/i.test(u.prompts[0]));
+  const ud = u.posted.find((r) => r.type === "lender-decision")!;
+  assert.equal(ud.promptVersion, PROMPT_VERSION_UNAWARE);
+  assert.equal(ud.attempts[0].promptSha256, sha256(u.prompts[0]));
+  const s = harness({ facts });
+  await runLender(s.deps);
+  assert.equal(s.prompts[0], buildPrompt(facts));
+  assert.equal(s.posted.find((r) => r.type === "lender-decision")!.promptVersion, PROMPT_VERSION);
 });

@@ -1,4 +1,4 @@
-import { buildPrompt, parseDecision, sha256, toBid, type BidContext } from "./decision.js";
+import { buildPrompt, PROMPT_VERSION_UNAWARE, parseDecision, sha256, toBid, type BidContext } from "./decision.js";
 import { decodeFacts, type EncodedFacts } from "./decisionLog.js";
 import { factsHash, payersOf } from "./facts.js";
 
@@ -83,10 +83,11 @@ export function verifyCycle(o: {
 
   const lastAttempt = (d.attempts as Array<{ promptSha256: string; error?: string }>).at(-1);
   const accepted = (d.attempts as Array<{ error?: string }>).filter((a) => !a.error).length === 1 && !(d.attempts as Array<{ error?: string }>).at(-1)?.error;
-  const prompts: string[] = [buildPrompt(factsObj)];
+  const variant = d.promptVersion === PROMPT_VERSION_UNAWARE ? "unaware" : "standard";
+  const prompts: string[] = [buildPrompt(factsObj, undefined, variant)];
   const retryPrompts = (d.attempts as Array<{ error?: string }>).slice(0, -1).map((a) => a.error).filter(Boolean) as string[];
   // the prompt of the final attempt: the first attempt's prompt, or the retry prompt carrying the previous rejection
-  const finalPrompt = retryPrompts.length > 0 ? buildPrompt(factsObj, retryPrompts[retryPrompts.length - 1]) : prompts[0];
+  const finalPrompt = retryPrompts.length > 0 ? buildPrompt(factsObj, retryPrompts[retryPrompts.length - 1], variant) : prompts[0];
   add("prompt hash matches the prompt rebuilt from the facts", lastAttempt?.promptSha256 === sha256(finalPrompt), `${String(lastAttempt?.promptSha256).slice(0, 16)}…`);
 
   if (d.decision) {

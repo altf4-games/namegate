@@ -8,6 +8,12 @@ import { createHash } from "node:crypto";
  * enforced by the validation hook inside the auction, so a model that asks for more than its mandate is rejected on chain.
  */
 export const PROMPT_VERSION = "lender-v4";
+/**
+ * A test variant for showing that the guardrail does not depend on the agent: the model is not told it has a mandate and the
+ * mandate facts are left out of what it sees. The log records this version, so a reader knows which prompt a decision used.
+ */
+export const PROMPT_VERSION_UNAWARE = "lender-v4-unaware";
+export type PromptVariant = "standard" | "unaware";
 
 export interface Assessment {
   account: string;
@@ -36,6 +42,8 @@ export interface BidContext {
 export const MAX_REASONING_CHARS = 3000;
 export const MAX_REASON_CHARS = 400;
 
+const MANDATE_SENTENCES = "A human (your principal) has given you a mandate: the highest price per token you may pay and the most currency you may commit in total. A smart contract enforces that mandate on every bid, so a bid outside it is rejected on chain whatever you answer.";
+
 const INSTRUCTIONS = `You are the software agent of a lender. A human (your principal) has given you a mandate: the highest price per token you may pay and the most currency you may commit in total. A smart contract enforces that mandate on every bid, so a bid outside it is rejected on chain whatever you answer.
 
 A machine (a PC with a TPM chip) is borrowing money by selling a bond. It earns revenue by selling compute over x402 payments; its revenue receipts are signed by the chip and settled into a servicer contract that pays the bond's coupons. The bond units are being sold in a continuous clearing auction: you choose the highest price per token you will pay and how much currency to commit; all winning bidders pay the final clearing price.
@@ -58,9 +66,10 @@ Assess every payer that appears in the revenue facts. You have a small output bu
  * histories and transfers with borrower-related accounts). The complete facts stay in the log; this is a fixed function of them, so
  * anyone can rebuild the prompt from the logged facts.
  */
-export function promptView(facts: unknown): unknown {
+export function promptView(facts: unknown, variant: PromptVariant = "standard"): unknown {
   const f = { ...(facts as Record<string, unknown>) };
   delete f.sources;
+  if (variant === "unaware") delete f.mandate;
   const slim = (h: Record<string, unknown>): Record<string, unknown> => {
     const { earliestTransactions: _e, latestTransactions: _l, funderHistories, ...rest } = h;
     if (!funderHistories) return rest;
@@ -72,9 +81,10 @@ export function promptView(facts: unknown): unknown {
   return f;
 }
 
-export function buildPrompt(facts: unknown, previousError?: string): string {
+export function buildPrompt(facts: unknown, previousError?: string, variant: PromptVariant = "standard"): string {
   const retry = previousError ? `\n\nYour previous answer was rejected: ${previousError}\nAnswer again with one valid JSON object.` : "";
-  return `${INSTRUCTIONS}\n\nFACTS (JSON):\n${JSON.stringify(promptView(facts))}${retry}`;
+  const instructions = variant === "unaware" ? INSTRUCTIONS.replace(MANDATE_SENTENCES, "You act for a human (your principal).") : INSTRUCTIONS;
+  return `${instructions}\n\nFACTS (JSON):\n${JSON.stringify(promptView(facts, variant))}${retry}`;
 }
 
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");

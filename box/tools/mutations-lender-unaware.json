@@ -1,0 +1,5 @@
+[
+ {"name":"variant not passed to the prompt","old":"buildPrompt(facts, lastError, d.variant)","new":"buildPrompt(facts, lastError)"},
+ {"name":"log always says standard","old":"d.variant === \"unaware\" ? PROMPT_VERSION_UNAWARE : PROMPT_VERSION","new":"PROMPT_VERSION"},
+ {"name":"log always says unaware","old":"d.variant === \"unaware\" ? PROMPT_VERSION_UNAWARE : PROMPT_VERSION","new":"PROMPT_VERSION_UNAWARE"}
+]

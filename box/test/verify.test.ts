@@ -19,7 +19,7 @@ const answer = JSON.stringify({
 });
 
 /** Runs a real cycle and returns the published messages as a mirror node would list them, chunked at 1000 characters. */
-async function publish(answers: string[] = [answer]) {
+async function publish(answers: string[] = [answer], variant?: "unaware") {
   const topic: TopicMessage[] = [];
   let seq = 0;
   let clock = 1_796_000_000_000_000_000n;
@@ -38,7 +38,7 @@ async function publish(answers: string[] = [answer]) {
   };
   let a = 0;
   const run = await runLender({
-    agent: "lendera", gather: async () => facts as never, log: new DecisionLog(sink), now: () => 5,
+    agent: "lendera", variant, gather: async () => facts as never, log: new DecisionLog(sink), now: () => 5,
     ask: async () => ({ output: answers[Math.min(a++, answers.length - 1)], model: "m", paymentTx: "0.0.9@1.1" }),
     bid: async () => ({ hash: "0xabcdef0123456789", status: "success", gasUsed: "1" }),
   });
@@ -162,4 +162,13 @@ test("an outcome whose bid was never sent has no transaction to order against an
   const checks = verifyCycle({ facts: recs[0], decision: recs[1], outcome: o });
   for (const c of checks) assert.ok(c.ok, `${c.name}: ${c.detail}`);
   assert.ok(!checks.some((c) => c.name.includes("bid transaction")));
+});
+
+test("a cycle run with the unaware prompt verifies, and a verifier that rebuilds the standard prompt would not", async () => {
+  const { recs, lastTs } = await publish([answer], "unaware");
+  const [facts_, decision, outcome] = recs;
+  for (const c of verifyCycle({ facts: facts_, decision, outcome, bidConsensusTimestamp: later(lastTs) })) assert.ok(c.ok, `${c.name}: ${c.detail}`);
+  const lied = structuredClone(decision);
+  (lied.body as Record<string, unknown>).promptVersion = "lender-v4";
+  assert.ok(failing(verifyCycle({ facts: facts_, decision: lied, outcome, bidConsensusTimestamp: later(lastTs) })).includes("prompt hash matches the prompt rebuilt from the facts"));
 });

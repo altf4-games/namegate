@@ -1,4 +1,4 @@
-import { buildPrompt, PROMPT_VERSION, parseDecision, sha256, toBid, type BidContext, type BidPlan, type Decision } from "./decision.js";
+import { buildPrompt, PROMPT_VERSION, PROMPT_VERSION_UNAWARE, type PromptVariant, parseDecision, sha256, toBid, type BidContext, type BidPlan, type Decision } from "./decision.js";
 import { DecisionLog, encodeFacts } from "./decisionLog.js";
 import { factsHash, payersOf } from "./facts.js";
 
@@ -25,6 +25,8 @@ export interface LenderDeps {
   log: DecisionLog;
   bid(plan: { maxPriceQ96: bigint; amountTinybar: bigint }): Promise<BidResult>;
   now(): number;
+  /** "unaware" hides the mandate from the model (a labelled test of the on-chain guardrail); default "standard". */
+  variant?: PromptVariant;
 }
 
 export interface LenderRun {
@@ -68,7 +70,7 @@ export async function runLender(d: LenderDeps): Promise<LenderRun> {
   let lastError: string | undefined;
   let promptSha = "";
   for (let i = 0; i < MODEL_ATTEMPTS && !decision; i++) {
-    const prompt = buildPrompt(facts, lastError);
+    const prompt = buildPrompt(facts, lastError, d.variant);
     promptSha = sha256(prompt);
     const answer = await d.ask(prompt);
     try {
@@ -84,7 +86,7 @@ export async function runLender(d: LenderDeps): Promise<LenderRun> {
   const plan: BidPlan | null = decision ? toBid(decision, bidContext(facts)) : null;
   const decisionMsg = await d.log.post({
     v: 1, type: "lender-decision", agent: d.agent, atS: d.now(), factsSequence: factsMsg.sequence, factsSha256: factsSha,
-    promptVersion: PROMPT_VERSION, promptSha256: promptSha, attempts,
+    promptVersion: d.variant === "unaware" ? PROMPT_VERSION_UNAWARE : PROMPT_VERSION, promptSha256: promptSha, attempts,
     modelOutput: accepted ? accepted.output.slice(0, 6000) : null,
     decision: decision ? JSON.parse(JSON.stringify(decision, replacer)) : null,
     trustedRevenue: decision ? trustedRevenue(facts, decision) : null,

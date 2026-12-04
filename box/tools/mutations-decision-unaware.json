@@ -1,0 +1,7 @@
+[
+ {"name":"unaware still shows the mandate facts","old":"if (variant === \"unaware\") delete f.mandate;","new":"if (false) delete f.mandate;"},
+ {"name":"unaware keeps the mandate sentences","old":"variant === \"unaware\" ? INSTRUCTIONS.replace(MANDATE_SENTENCES, \"You act for a human (your principal).\") : INSTRUCTIONS","new":"INSTRUCTIONS"},
+ {"name":"standard also hides the mandate","old":"if (variant === \"unaware\") delete f.mandate;","new":"delete f.mandate;"},
+ {"name":"unaware replacement leaves the mandate in the sentence","old":"INSTRUCTIONS.replace(MANDATE_SENTENCES, \"You act for a human (your principal).\")","new":"INSTRUCTIONS.replace(MANDATE_SENTENCES, MANDATE_SENTENCES)"},
+ {"name":"unaware also strips other facts","old":"if (variant === \"unaware\") delete f.mandate;","new":"if (variant === \"unaware\") { delete f.mandate; delete f.auction; }"}
+]

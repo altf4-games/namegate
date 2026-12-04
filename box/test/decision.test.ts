@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildPrompt, promptView, parseDecision, toBid, sha256, MAX_REASONING_CHARS, MAX_REASON_CHARS, type BidContext, type Decision } from "../agent/decision.js";
+import { buildPrompt, promptView, parseDecision, toBid, sha256, MAX_REASONING_CHARS, MAX_REASON_CHARS, type BidContext, type Decision, PROMPT_VERSION, PROMPT_VERSION_UNAWARE } from "../agent/decision.js";
 
 const PAYERS = ["0.0.100", "0.0.200"];
 const assess = (a = "0.0.100", b = "0.0.200") => [
@@ -182,4 +182,18 @@ test("the chip's trust record reaches the model: it is told where to look and th
   assert.ok(prompt.includes("borrower.chip"));
   assert.ok(prompt.includes('"credentialAudit":"matches"') || prompt.includes('"credentialAudit": "matches"'));
   assert.ok(!prompt.includes('"ref"')); // sources stay out of the prompt
+});
+
+test("the unaware variant shows the model neither the mandate facts nor any mention of a mandate, and the standard prompt is unchanged", () => {
+  const facts = { auction: { clearingPriceQ96: "1" }, mandate: { onChainMirror: { set: true, maxPricePerToken: "30000000", maxExposure: "300000000" } }, revenue: { totalsByPayer: {} } };
+  const standard = buildPrompt(facts);
+  const unaware = buildPrompt(facts, undefined, "unaware");
+  assert.ok(/mandate/i.test(standard) && standard.includes("30000000"), "the standard prompt carries the mandate");
+  assert.ok(!/mandate/i.test(unaware), "the unaware prompt never says mandate");
+  assert.ok(!unaware.includes("30000000") && !unaware.includes("300000000"), "the unaware prompt carries no cap numbers");
+  assert.ok(!/rejected on chain whatever you answer/.test(unaware));
+  assert.ok(unaware.includes('"action": "bid" or "abstain"'), "the answer format is the same");
+  assert.ok(unaware.includes(JSON.stringify({ auction: facts.auction, revenue: facts.revenue })), "everything else in the facts is shown as before");
+  assert.equal(buildPrompt(facts, undefined, "standard"), standard);
+  assert.notEqual(PROMPT_VERSION_UNAWARE, PROMPT_VERSION);
 });

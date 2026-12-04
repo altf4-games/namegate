@@ -4,6 +4,7 @@
 //
 //   npm run box:lender -- a            lendera.   npm run box:lender -- b       lenderb.
 //   npm run box:lender -- a --facts    only gather and print the facts (no model, no HCS message, no bid).
+//   npm run box:lender -- a --unaware      the mandate is hidden from the model (a labelled test of the hook); the log says lender-v4-unaware.
 //   npm run box:lender -- a --model-only   one paid model call on the current facts, printed; nothing published, no bid.
 //
 // Env (node --env-file=.env): LENDER_A_PRIVATE_KEY / LENDER_B_PRIVATE_KEY, HEDERA_RPC_URL, SEPOLIA_RPC_URL,
@@ -75,6 +76,8 @@ async function main() {
   const gather = async () => gatherFacts(cfg, chain, new Recorder(async (url) => { const r = await fetch(url); return { status: r.status, text: await r.text() }; }), Math.floor(Date.now() / 1000));
 
   const modelOnly = process.argv.includes("--model-only");
+  // A labelled test: the model is not told about its mandate, to show the auction's hook enforces it regardless.
+  const variant = process.argv.includes("--unaware") ? ("unaware" as const) : ("standard" as const);
   if (factsOnly) {
     const f = await gather();
     const json = JSON.stringify(f);
@@ -93,7 +96,7 @@ async function main() {
     const facts = await gather();
     const key0 = PrivateKey.fromStringECDSA(keyHex.replace(/^0x/, ""));
     const x0 = new x402Client().register("hedera:*", new ClientScheme(createClientHederaSigner(acct.account, key0, { network: "hedera:testnet" }))).setSpendControls({ allowedAssets: [{ network: "hedera:testnet", asset: USDC, maxAmountPerPayment: "5000" }] });
-    const r = await buyInput({ pay: wrapFetchWithPayment(fetch, x0), costs: new CostLedger(join(STATE_DIR, `${name}-costs.ndjson`)), endpoint: process.env.MODEL_ENDPOINT ?? "https://api.rhizo.reza.dev/v1/chat/completions", model: process.env.MODEL ?? DEFAULT_MODEL, prompt: buildPrompt(facts), purpose: `${name} model-only probe`, maxTokens: Number(process.env.MAX_TOKENS ?? "4000"), allowed: { network: "hedera:testnet", asset: USDC, maxPerPayment: 5000n, budget: 200_000n } });
+    const r = await buyInput({ pay: wrapFetchWithPayment(fetch, x0), costs: new CostLedger(join(STATE_DIR, `${name}-costs.ndjson`)), endpoint: process.env.MODEL_ENDPOINT ?? "https://api.rhizo.reza.dev/v1/chat/completions", model: process.env.MODEL ?? DEFAULT_MODEL, prompt: buildPrompt(facts, undefined, variant), purpose: `${name} model-only probe`, maxTokens: Number(process.env.MAX_TOKENS ?? "4000"), allowed: { network: "hedera:testnet", asset: USDC, maxPerPayment: 5000n, budget: 200_000n } });
     console.log(`payment ${r.cost.paymentTx}\nfinish ${r.meta.finishReason}, usage ${JSON.stringify(r.meta.usage)}\nraw answer (${r.output.length} chars):\n${r.output}`);
     try {
       const d = parseDecision(r.output, payersOf(facts));
@@ -123,6 +126,7 @@ async function main() {
 
   const run = await runLender({
     agent: name,
+    variant,
     gather,
     log: new DecisionLog(agentSink(client, topic)),
     now: () => Math.floor(Date.now() / 1000),
