@@ -16,7 +16,7 @@ import { BOX_INSTANCE_TESTNET, trustAddress } from "../src/constants.js";
 import { encodeMaterial } from "../src/credential.js";
 import { postChallenge } from "../src/challenger.js";
 import { ekHashOf, ekModulusFromCert } from "../src/ek.js";
-import { assertIndependent, receiptAreaFromBound } from "../src/lenderChallenge.js";
+import { assertIndependent, receiptAreaFromBound, type BoundEvent } from "../src/lenderChallenge.js";
 import { readEvents } from "../src/logs.js";
 import { trustAbi } from "../src/trust.js";
 
@@ -39,7 +39,7 @@ async function main() {
     if (verified === 0n) throw new Error("this registry has not verified the chip's certificate yet (npm run box:verify-ek)");
 
     const source = (process.env.RECEIPT_AREA_FROM ?? BOX_INSTANCE_TESTNET.trust) as `0x${string}`;
-    const area = receiptAreaFromBound(await readEvents(source, "Bound", ekHash), ekHash);
+    const area = receiptAreaFromBound((await readEvents(source, "Bound", ekHash)) as unknown as BoundEvent[], ekHash);
     console.log(`receipt key public area (${area.length} bytes) read from the Bound event of ${source}, not from the box`);
 
     const posted = await postChallenge({ address, client, account, ekHash, receiptPublicArea: area });
