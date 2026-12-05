@@ -1,9 +1,11 @@
 import { Sign, LedRow, TONE } from "../ui/led";
 import front from "../../../dashboard/img/front.png";
 import fan from "../../../dashboard/img/fan.png";
+import back from "../../../dashboard/img/back.png";
 import board from "../../../dashboard/img/board.png";
 import { Say, Caveat } from "../ui/bits";
 import { Receipt } from "../ui/Receipt";
+import { Contracts } from "../ui/Contracts";
 import { STATIONS, go } from "../ui/shell";
 import { useLoad, useNow } from "../lib/useLoad";
 import { CONFIG, readChain, readTopic, deriveView, readSchedule, readAuctionState, readMandates, readCertificate, readQuote, hbar } from "../lib/data";
@@ -38,13 +40,17 @@ export function Loop() {
           <Sign text="BOX BOND" tone="sand" className="h-[13vh] min-h-[80px]" />
           <Say className="text-[17px]">A PC with a TPM chip borrowed money. AI lenders set its rate in a Uniswap auction on Hedera. The chip signs what the box earns, and the bond pays its lenders on a schedule nobody presses.</Say>
           <p className="text-[13px] text-dust">Follow the line: each stop answers one question, live from the chain.</p>
-          <figure className="mt-3 flex flex-col gap-2">
-            <a href={go("box")}><img src={front} alt="The front of the OptiPlex, rendered as LED dots" className="w-full" /></a>
-            <div className="grid grid-cols-2 gap-2">
-              <a href={go("box")}><img src={fan} alt="The box's blower fan, rendered as LED dots" className="aspect-[16/10] w-full object-cover" /></a>
-              <a href={go("chip")}><img src={board} alt="Inside the box: the OptiPlex board, rendered as LED dots" className="aspect-[16/10] w-full object-cover" /></a>
+          <figure className="mt-2 flex flex-col gap-2">
+            {/* All four photos in one strip whose height follows its width, so the hero fits one screen. */}
+            <div className="grid aspect-[4.6/1] grid-cols-[0.88fr_2.43fr_1.07fr] gap-[6px]">
+              <a href={go("box")} className="min-h-0 overflow-hidden"><img src={fan} alt="The box's blower fan, rendered as LED dots" className="h-full w-full object-cover" /></a>
+              <a href={go("box")} className="flex min-h-0 flex-col gap-[6px] overflow-hidden">
+                <img src={front} alt="The front of the OptiPlex, rendered as LED dots" className="min-h-0 w-full flex-[336] object-cover" />
+                <img src={back} alt="The back of the OptiPlex, rendered as LED dots" className="min-h-0 w-full flex-[240] object-cover" />
+              </a>
+              <a href={go("chip")} className="min-h-0 overflow-hidden"><img src={board} alt="Inside the box: the OptiPlex board, rendered as LED dots" className="h-full w-full object-cover" /></a>
             </div>
-            <figcaption className="text-[12px] text-dust">The borrower: a Dell OptiPlex 7040, its blower, and its motherboard, which carries the TPM chip.</figcaption>
+            <figcaption className="text-[12px] text-dust">The borrower: a Dell OptiPlex 7040. Its blower, front, back, and the motherboard that carries the TPM chip.</figcaption>
           </figure>
         </div>
         {v ? <Receipt v={v} quote={quote.data} now={now} /> : null}
@@ -73,6 +79,8 @@ export function Loop() {
           })}
         </ol>
       </section>
+
+      <Contracts />
 
       <Caveat>Everything on these pages is read live from Hedera testnet and Sepolia, in your browser. The revenue so far comes from accounts I control, and each page says what its piece does not prove.</Caveat>
     </div>
