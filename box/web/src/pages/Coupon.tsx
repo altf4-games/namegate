@@ -18,7 +18,7 @@ function CouponLine({ ticks, startS, endS, arrears }: { ticks: Tick[]; startS: n
   return (
     <Chart><svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`${ticks.length} coupons on a time line`}>
       <rect x={x0 - 30} y={base} width={x1 - x0 + 60} height={9} fill={TONE.saffron} filter="url(#spray-s)" />
-      <text x={x0 - 30} y={base + 40} className="mono" fontSize={17.6} fill={TONE.dust}>start {istTime(startS)}</text>
+      <text x={x0 - 30} y={base - 14} className="mono" fontSize={17.6} fill={TONE.dust}>start {istTime(startS)}</text>
       {ticks.map((t) => {
         const cx = x(t.atS);
         const hd = hOf(t.due), hp = hOf(t.paid);
@@ -42,7 +42,7 @@ function CouponLine({ ticks, startS, endS, arrears }: { ticks: Tick[]; startS: n
           <g>
             <circle cx={cx} cy={base + 4} r={11} fill={TONE.saffron} filter="url(#spray-s)" />
             <text x={cx + 14} y={base + 34} textAnchor="end" fontSize={20.2} fontWeight={800} fill={TONE.saffron} fontFamily='ui-monospace, "SF Mono", Menlo, monospace'>ARREARS</text>
-            <text x={cx + 14} y={base + 52} textAnchor="end" fontSize={20.2} fontWeight={800} fill={TONE.saffron} fontFamily='ui-monospace, "SF Mono", Menlo, monospace'>CLEARED</text>
+            <text x={cx + 14} y={base + 56} textAnchor="end" fontSize={20.2} fontWeight={800} fill={TONE.saffron} fontFamily='ui-monospace, "SF Mono", Menlo, monospace'>CLEARED</text>
           </g>
         );
       })()}

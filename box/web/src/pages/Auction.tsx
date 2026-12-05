@@ -11,7 +11,7 @@ const TINY = 100_000_000;
 
 /** Everything lent, by everyone, against a wall set by what the chip has signed. */
 function Wall({ st, overs }: { st: any; overs: any[] }) {
-  const W = 1000, H = 190, y = 110, x0 = 20, x1 = 980;
+  const W = 1000, H = 210, y = 130, x0 = 20, x1 = 980;
   const limit = Number(st.revenueLimit), committed = Number(st.totalCommitted);
   const maxV = Math.max(limit, committed, ...overs.map((o) => Number(o.reason?.args?.[0] ?? 0))) * 1.12 || 1;
   const x = (v: number) => x0 + (v / maxV) * (x1 - x0);
@@ -30,10 +30,10 @@ function Wall({ st, overs }: { st: any; overs: any[] }) {
           </g>
         );
       })}
-      <rect x={x(limit) - 6} y={18} width={12} height={150} fill={TONE.sand} filter="url(#spray-s)" />
+      <rect x={x(limit) - 6} y={18} width={12} height={168} fill={TONE.sand} filter="url(#spray-s)" />
       <text x={x(limit) - 16} y={34} textAnchor="end" fontSize={29.9} fontWeight={850} fill={TONE.sand} fontFamily={STENCIL}>LIMIT {hbar(st.revenueLimit, 2)}</text>
-      <text x={x(limit) - 16} y={54} textAnchor="end" className="mono" fontSize={16.9} fill={TONE.dust}>{Number(st.revenueMultipleBps) / 100}% of the revenue the chip has signed</text>
-      {overs.length > 0 && <text x={Math.min(x1, x(limit) + 18)} y={y - 40} fontSize={20.7} fontWeight={800} fill={TONE.vermilion} fontFamily={STENCIL}>{overs.length} REFUSED</text>}
+      <text x={x(limit) - 16} y={64} textAnchor="end" className="mono" fontSize={16.9} fill={TONE.dust}>{Number(st.revenueMultipleBps) / 100}% of the revenue the chip has signed</text>
+      {overs.length > 0 && <text x={x(limit) - 18} y={y + 48} textAnchor="end" fontSize={20.7} fontWeight={800} fill={TONE.vermilion} fontFamily={STENCIL}>{overs.length} REFUSED</text>}
     </svg></Chart>
   );
 }
@@ -41,7 +41,7 @@ function Wall({ st, overs }: { st: any; overs: any[] }) {
 /** The clearing price at every checkpoint the auction recorded, the bids it took and the ones it refused, over time;
  *  underneath, how much of the bond's supply the auction's schedule had released. All read from the auction's own events. */
 function PriceChart({ h, attempts, live }: { h: any; attempts: any[]; live: boolean }) {
-  const W = 1000, H = 420, x0 = 78, x1 = 950, yTop = 34, yBot = 270, bandTop = 336, bandBot = 380;
+  const W = 1000, H = 420, x0 = 96, x1 = 950, yTop = 34, yBot = 270, bandTop = 336, bandBot = 380;
   const cps: any[] = h.checkpoints;
   const bids: any[] = h.bids;
   const refused = attempts.filter((a) => !a.ok);
@@ -95,8 +95,8 @@ function PriceChart({ h, attempts, live }: { h: any; attempts: any[]; live: bool
         {live && <text x={x(n - 1)} y={yBot + 18} textAnchor="middle" className="mono" fontSize={14.9} fill={TONE.sand}>now</text>}
         <path d={band} fill={TONE.saffron} fillOpacity={0.35} />
         <rect x={x0} y={bandTop} width={x1 - x0} height={bandBot - bandTop} fill="none" stroke="#2a302d" />
-        <text x={x0 - 10} y={bandTop + 14} textAnchor="end" className="mono" fontSize={14.9} fill={TONE.dust}>supply</text>
-        <text x={x0 - 10} y={bandTop + 28} textAnchor="end" className="mono" fontSize={14.9} fill={TONE.dust}>released</text>
+        <text x={x0 - 10} y={bandTop + 12} textAnchor="end" className="mono" fontSize={14.9} fill={TONE.dust}>supply</text>
+        <text x={x0 - 10} y={bandTop + 31} textAnchor="end" className="mono" fontSize={14.9} fill={TONE.dust}>released</text>
         {last && <text x={x1 - 6} y={bandTop + 16} textAnchor="end" className="mono" fontSize={16.2} fill={TONE.sand}>{last.releasedPct.toFixed(1)}%</text>}
         <text x={x1} y={H - 8} textAnchor="end" className="mono" fontSize={14.9} fill={TONE.dust}>events in order, times IST; spacing is by event, not to time scale</text>
       </svg>

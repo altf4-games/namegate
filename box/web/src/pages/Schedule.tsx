@@ -9,7 +9,7 @@ const STENCIL = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 
 /** Each call scheduled the next: an arc from the call that made the schedule to the second it ran. */
 function Chain({ s }: { s: any }) {
-  const W = 1000, H = 270, base = 160, x0 = 60, x1 = 940;
+  const W = 1000, H = 290, base = 175, x0 = 100, x1 = 900;
   const pts: { atS: number; label: string; late: number | null; tx: string; paid?: bigint; status?: string }[] = [];
   if (s.started) pts.push({ atS: s.started.atS, label: "start()", late: null, tx: s.started.tx });
   for (const t of s.ticks) pts.push({ atS: t.atS, label: `coupon ${t.index + 1}`, late: t.lateS, tx: t.tx, paid: t.paid, status: t.status });
@@ -24,7 +24,7 @@ function Chain({ s }: { s: any }) {
           <g key={p.tx}>
             <path d={`M ${xa} ${base} C ${xa} ${top}, ${xb} ${top}, ${xb} ${base - 6}`} fill="none" stroke={TONE.sand} strokeWidth={2.5} strokeDasharray="2 7" strokeLinecap="round" />
             <path d={`M ${xb - 7} ${base - 18} L ${xb} ${base - 5} L ${xb + 7} ${base - 18}`} fill="none" stroke={TONE.sand} strokeWidth={2.5} />
-            <text x={mid} y={top + 30} textAnchor="middle" className="mono" fontSize={16.9} fill={TONE.dust}>scheduled for {istTime(p.atS - (p.late ?? 0)).replace(" IST", "")}</text>
+            <text x={mid} y={top - 12} textAnchor="middle" className="mono" fontSize={15} fill={TONE.dust}><tspan x={mid}>scheduled for</tspan><tspan x={mid} dy={18}>{istTime(p.atS - (p.late ?? 0)).replace(" IST", "")}</tspan></text>
           </g>
         );
       })}
@@ -37,7 +37,7 @@ function Chain({ s }: { s: any }) {
             <text x={cx} y={base + 40} textAnchor="middle" fontSize={23.0} fontWeight={800} fill={TONE.sand} fontFamily={STENCIL}>{p.label.toUpperCase()}</text>
             <text x={cx} y={base + 60} textAnchor="middle" className="mono" fontSize={16.9} fill={TONE.dust}>{istTime(p.atS).replace(" IST", "")}</text>
             {p.late !== null && (
-              <text x={cx} y={base + 90} textAnchor="middle" fontSize={29.9} fontWeight={850} fill={p.late === 0 ? TONE.saffron : TONE.vermilion} fontFamily={STENCIL} filter="url(#spray-s)">
+              <text x={cx} y={base + 88} textAnchor="middle" fontSize={24} fontWeight={850} fill={p.late === 0 ? TONE.saffron : TONE.vermilion} fontFamily={STENCIL} filter="url(#spray-s)">
                 {p.late === 0 ? "0 S LATE" : `${p.late} S LATE`}
               </text>
             )}
