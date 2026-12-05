@@ -30,7 +30,9 @@ const PEOPLE: { label: string; address: string }[] = [
   { label: "boxbondseller", address: getIssuerAccount().address },
   { label: "lendera", address: MANDATE_INSTANCE_TESTNET.agents.lendera },
   { label: "lenderb", address: MANDATE_INSTANCE_TESTNET.agents.lenderb },
-  // Auctions: REFRESH_AUCTIONS="label=0xaddress,label=0xaddress"
+  // The two auctions that are open past judging (more can be added: REFRESH_AUCTIONS="label=0xaddress,label=0xaddress").
+  { label: "boxbondstanding", address: "0x901F4748815Dd5ea1EFa824B31a2Ba4E5C65a212" },
+  { label: "boxbondsecond", address: "0x2B4498bBfDc11fA9D1505faF21Ec6fA0711b9e9E" },
   ...(process.env.REFRESH_AUCTIONS ?? "").split(",").filter(Boolean).map((p) => {
     const [label, address] = p.split("=");
     return { label, address };

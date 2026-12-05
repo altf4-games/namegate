@@ -7,14 +7,30 @@ type Group = { title: string; sub: string; link?: { href: string; label: string 
 /** Every contract the pages read, grouped by who wrote it. Verification is asked of Sourcify live, from the browser. */
 export const GROUPS: Group[] = [
   {
-    title: "Box Bond",
-    sub: "written for this build",
+    title: "Box Bond, second bond (live)",
+    sub: "written for this build; the same chip, pledged again after the first bond matured",
     rows: [
-      { name: "TpmTrust", does: "checks the chip's certificate, binds its key, one pledge per chip", address: "0x52fac6f5cff99321e62156c7242dee60f1e90297", chain: 296, kind: "mine" },
-      { name: "BondServicer", does: "chip-signed batches in, reserve, scheduled coupons out", address: "0x1349632fef7db1070061e5d76c3d2bcff52ecef6", chain: 296, kind: "mine" },
-      { name: "FeeVault", does: "pays the scheduler so fees never touch the reserve", address: "0xf582414b85430cc37d14ee4c07c81bc9afb4c597", chain: 296, kind: "mine" },
-      { name: "RevenueBackedHook", does: "the standing auction's hook: caps lending at signed revenue", address: "0xecdf594c84548e3056d393b3ae035568715f99c5", chain: 296, kind: "mine" },
+      { name: "TpmTrust", does: "checks the chip's certificate, binds its key, one pledge per chip; names the registry before it", address: "0x5794703aa6004f23cf86ff89004b0d73bc16896d", chain: 296, kind: "mine" },
+      { name: "BondServicer", does: "chip-signed batches in, reserve, scheduled coupons out", address: "0xc88400a0b4b93f885b5b679be10c7e0baed00dc4", chain: 296, kind: "mine" },
+      { name: "FeeVault", does: "pays the scheduler so fees never touch the reserve", address: "0x40a3755abaf628aa6a024d830fa138074fc48082", chain: 296, kind: "mine" },
+      { name: "RevenueBackedHook", does: "the second auction's hook: caps lending at signed revenue", address: "0xa3eab37886eed962e4a354777662c2e4307237e0", chain: 296, kind: "mine" },
+    ],
+  },
+  {
+    title: "Box Bond, first bond (matured)",
+    sub: "four coupons, one missed on purpose; open with ?bond=first",
+    rows: [
+      { name: "TpmTrust", does: "the first registry: the chip was pledged here first", address: "0x52fac6f5cff99321e62156c7242dee60f1e90297", chain: 296, kind: "mine" },
+      { name: "BondServicer", does: "paid, missed, paid short, then cleared its arrears", address: "0x1349632fef7db1070061e5d76c3d2bcff52ecef6", chain: 296, kind: "mine" },
+      { name: "FeeVault", does: "paid the scheduler for the first bond", address: "0xf582414b85430cc37d14ee4c07c81bc9afb4c597", chain: 296, kind: "mine" },
+      { name: "RevenueBackedHook", does: "the first standing auction's hook", address: "0xecdf594c84548e3056d393b3ae035568715f99c5", chain: 296, kind: "mine" },
       { name: "MandateValidationHook", does: "earlier auctions' hook: each agent's ENS caps", address: "0xbb1ffd58d4c4a464757e93084cf31ad0238e30f3", chain: 296, kind: "mine" },
+    ],
+  },
+  {
+    title: "Agents' limits",
+    sub: "written for this build, shared by both bonds",
+    rows: [
       { name: "MandateMirror", does: "the agents' ENS caps, as copied to Hedera", address: "0x8c7040cf43dc54f99885014bed3dc6e792adea4a", chain: 296, kind: "mine" },
       { name: "MandateBeacon", does: "reads caps from ENS and sends them over CCIP", address: "0x89bcc0c96ddbde895f5368022cf79bd5767eac89", chain: 11155111, kind: "mine" },
     ],
@@ -24,7 +40,8 @@ export const GROUPS: Group[] = [
     sub: "Uniswap's code, unmodified, deployed by me on Hedera",
     rows: [
       { name: "Auction factory", does: "continuous-clearing-auction, built from Uniswap's repo", address: "0x0fcbbe9a054c87c571664db26e488f3f78cfcede", chain: 296, kind: "uniswap" },
-      { name: "Standing auction", does: "sells the bond; the clearing price is the rate", address: "0x901f4748815dd5ea1efa824b31a2ba4e5c65a212", chain: 296, kind: "uniswap" },
+      { name: "Second auction", does: "sells the bond against the second bond's signed revenue; the clearing price is the rate", address: "0x2b4498bbfdc11fa9d1505faf21ec6fa0711b9e9e", chain: 296, kind: "uniswap" },
+      { name: "First standing auction", does: "sold the bond against the first bond's revenue", address: "0x901f4748815dd5ea1efa824b31a2ba4e5c65a212", chain: 296, kind: "uniswap" },
     ],
   },
   {
@@ -87,7 +104,7 @@ export function Contracts() {
         <span className="text-[12px] text-dust">verified source checked live on Sourcify, which HashScan reads</span>
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
-        {[GROUPS.slice(0, 1), GROUPS.slice(1)].map((col, ci) => (
+        {[GROUPS.slice(0, 3), GROUPS.slice(3)].map((col, ci) => (
           <div key={ci} className="flex flex-col gap-6">
             {col.map((g) => (
               <div key={g.title} className="flex flex-col gap-2">
