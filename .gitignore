@@ -18,6 +18,5 @@ deployments/localhost/
 *.tsbuildinfo
 .vercel
 .env*
-box/auction-state.json
-box/auction-state-run1.json
+box/auction-state*.json
 box/agent-state/
