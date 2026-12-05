@@ -36,6 +36,8 @@ import { mirrorRevertData, walletFromEnv } from "../src/chain.js";
 import { withGasPriceRetry } from "../src/gasRetry.js";
 // @ts-expect-error plain JS module shared with the dashboard
 import { readFund, fundWarnings } from "../dashboard/fundsModel.js";
+// @ts-expect-error plain JS module shared with the dashboard
+import { probeBid } from "../dashboard/probe.js";
 
 const need = (n: string) => {
   const v = process.env[n];
@@ -139,6 +141,13 @@ async function main() {
     ask: async (prompt) => {
       const r = await buyInput({ pay, costs, endpoint: process.env.MODEL_ENDPOINT ?? "https://api.rhizo.reza.dev/v1/chat/completions", model, prompt, purpose: `${name} lending decision`, maxTokens: Number(process.env.MAX_TOKENS ?? "4000"), allowed: { network: "hedera:testnet", asset: USDC, maxPerPayment: maxPer, budget: 200_000n } });
       return { output: r.output, model, paymentTx: r.cost.paymentTx };
+    },
+    simulate: async ({ maxPriceQ96, amountTinybar }) => {
+      const p = await probeBid(fetch, MIRROR, { auction: cfg.auction, from: evm, priceQ96: maxPriceQ96, amountTinybar });
+      if (p.accepted) return { accepted: true };
+      const why = `${p.reason.name}(${(p.reason.args as unknown[]).map(String).join(", ")})${p.reason.viaHook ? " from the hook" : ""}`;
+      console.log(`simulation refused the bid: ${why}`);
+      return { accepted: false, reason: why };
     },
     bid: async ({ maxPriceQ96, amountTinybar }) => {
       const hash = await withGasPriceRetry(() =>
