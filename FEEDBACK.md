@@ -2,11 +2,11 @@
 
 I ran Uniswap's Continuous Clearing Auction (CCA) on Hedera testnet for Box Bond, a bond serviced by a machine and sold to lender agents. Uniswap is not deployed on Hedera, so I deployed the factory myself and ran every auction through it: test-token runs, several auctions of a real compliance-gated bond (issued with Hedera's Asset Tokenization Studio), and a standing auction that stays open past judging. Everything here comes from those runs. I did not modify Uniswap's code.
 
-Repository: [`Uniswap/continuous-clearing-auction`](https://github.com/Uniswap/continuous-clearing-auction), pinned here at v2.0.0 (`e3d43166`) as `lib/continuous-clearing-auction`.
+Repository: [`Uniswap/continuous-clearing-auction`](https://github.com/Uniswap/continuous-clearing-auction), pinned here at v2.0.0 (`e3d43166`) as `lib/continuous-clearing-auction`. The factory I deployed was built from master `ce78b4d`, which is the v2.1.0 release plus three docs and CI commits (no `src/` change); see below.
 
 ## What worked without changes
 
-- **The factory fits.** Hedera rejects runtime code over 24,576 bytes. The factory is 24,214 bytes (built from master `ce78b4d`, which has the same `src/` as v2.0.0), 362 bytes under. A Foundry test (`box/test/CcaFactorySize.t.sol`) fails if a future build crosses the limit.
+- **The factory fits.** Hedera rejects runtime code over 24,576 bytes. The factory is 24,214 bytes (built from master `ce78b4d`, whose `src/` is the same as v2.0.0 and v2.1.0), 362 bytes under. A Foundry test (`box/test/CcaFactorySize.t.sol`) fails if a future build crosses the limit.
 - **The ArbSys probe needs no patch.** `BlockNumberish` checks for code at `0x64` before calling it. Hedera has none there, so it falls back to `block.number`, which works.
 - **Native currency works.** With `currency = address(0)` the auction takes HBAR as `msg.value` and skips Permit2 (which exists on Hedera testnet but not mainnet).
 - **The whole lifecycle ran:** create, bids, checkpoints, outbid and partial fills, `exitBid`, `exitPartiallyFilledBid`, `claimTokens`, `sweepCurrency`, `sweepUnsoldTokens`, a failed graduation that refunded exactly, and price discovery with competing bidders (from the floor up to 4× floor in a six-bidder test).
@@ -30,7 +30,7 @@ Repository: [`Uniswap/continuous-clearing-auction`](https://github.com/Uniswap/c
 I verified the factory and the standing auction on Sourcify, which HashScan reads. Two notes for anyone doing the same:
 
 - The factory is built with via-IR. Forge's `--show-standard-json-input` produced a 48-source input that Sourcify rejected (`extra_file_input_bug`); the real compiler job had 95 sources. Submitting the exact job input from `forge build --build-info` matched, creation and runtime.
-- The bytecode depends on the dependency checkout, not only on `src/`. Master `ce78b4d` and v2.0.0 have identical `src/` (empty `git diff -- src`), yet building the pinned v2.0.0 submodule gives 24,124 bytes against 24,214 from the `ce78b4d` clone. So I describe the deployed factory as "Uniswap's source, unmodified, built from `ce78b4d`", not "v2.0.0". Pinning dependency versions in release tags would make a released factory reproducible from the tag alone.
+- The bytecode depends on the dependency checkout, not only on `src/`. Master `ce78b4d` and v2.0.0 have identical `src/` (empty `git diff -- src`), yet building the pinned v2.0.0 submodule gives 24,124 bytes against 24,214 from the `ce78b4d` clone. The gap is the v2.1.0 release, which differs from v2.0.0 only by a `blocknumberish` dependency bump (the README says it fixes Arbitrum and Orbit chains). I checked on 5 Dec 2026 by reading runtime code from public RPCs: Uniswap's canonical v2.1.0 factory (`0x000000001F26a0044BaA66024e7b6599c61963F8`, 24,214 bytes on Mainnet, Unichain, Base, Arbitrum, Sepolia, Base Sepolia and Unichain Sepolia) and my Hedera factory differ in exactly three 20-byte slots, which hold the protocol fee controller address (zero in the canonical deployment, my zero-fee stand-in in mine). So the deployed factory is Uniswap's v2.1.0 factory with a different fee controller, not v2.0.0. The tags do reproduce their releases; my first build was just from master, not from a tag.
 
 ## Gas on Hedera testnet
 
@@ -54,4 +54,11 @@ The CCA is half of a launch: the other half seeds a v4 pool at the clearing pric
 
 ## Elsewhere in Uniswap's repos
 
-`Uniswap/uniswap-ai` still sends deployers to the v1.1.0 CCA factory (`0xCCccCcCAE7503Cac057829BF2811De42E16e0bD5`) in eight files, while the CCA README lists v2.0.0 (`0x00cCa200BF124dBfA848937c553864f4B4CE0632`) as the recommended version. Checked on 4 Dec 2026; I found no issue or PR about it. I have not filed one yet.
+`Uniswap/uniswap-ai` still sends deployers to the v1.1.0 CCA factory (`0xCCccCcCAE7503Cac057829BF2811De42E16e0bD5`) in eight files, while the CCA README lists v2.1.0 (`0x000000001F26a0044BaA66024e7b6599c61963F8`) as the recommended version for production use; the plugin also uses the old `initializeDistribution` interface (renamed `create` in v2.0.0) and says the factory transfers the tokens, which no version does. Rechecked on 5 Dec 2026; I found no issue or PR about it. I wrote the fix as a pull request, but the repository only lets collaborators open pull requests, so I am listing it here as an issue rather than filing anything.
+
+Issue, as I would file it: **the CCA plugin's deployer instructions don't match the recommended factory.**
+
+- The plugin's README, CLAUDE.md, deployer skill, docs pages and deployer eval use the v1.1.0 factory, while the CCA README recommends v2.1.0. v2.1.0 has code on Mainnet, Unichain, Base, Arbitrum, Sepolia and Unichain Sepolia (read from public RPCs, 5 Dec 2026).
+- They call `initializeDistribution`; v2.0.0 renamed it `create` (CCA #356), which returns `IDistributor`.
+- The deployer script approves the factory and says the factory transfers `amount` tokens to the auction. Neither the v1.1.0 nor the v2.1.0 factory moves tokens; the script has to transfer them to the auction before `onTokensReceived()`, which reverts `InvalidTokenAmountReceived` on a short balance.
+- The sweep section predates v2.0.0: `sweepCurrency()` is now `fundsRecipient`-only, `sweepUnsoldTokens()` is `tokensRecipient`-only (`NotAuthorized`, #329), the protocol fee comes out of the currency sweep (#340), and the currency sweep is a no-op on an auction that did not graduate (#343).
