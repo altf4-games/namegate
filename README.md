@@ -5,7 +5,7 @@
 - Live dashboard: [box-bond.vercel.app](https://box-bond.vercel.app). It reads Hedera testnet, Sepolia and the box itself in the browser, with no backend of mine in between.
 - The box: [dane-profound-arguably.ngrok-free.app/info](https://dane-profound-arguably.ngrok-free.app/info), the real machine answering through a tunnel.
 - The compliance layer underneath: [NameGate](https://namegate.vercel.app), my ETHOnline 2026 project ([its README](docs/NAMEGATE-V1.md)).
-- Everything new since ETHOnline: [`pre-agentic-markets...agentic-markets`](https://github.com/altf4-games/namegate/compare/pre-agentic-markets...agentic-markets), 110 commits. What existed before and what is new: [docs/PRIOR-WORK.md](docs/PRIOR-WORK.md).
+- Everything new since ETHOnline: [`pre-agentic-markets...agentic-markets`](https://github.com/altf4-games/namegate/compare/pre-agentic-markets...agentic-markets), more than 130 commits. What existed before and what is new: [docs/PRIOR-WORK.md](docs/PRIOR-WORK.md).
 
 Built for ETHGlobal Agentic Markets (3 to 6 Dec 2026) as a Continuity entry. It runs on testnets only.
 
@@ -102,10 +102,11 @@ Every claim below comes from a real execution on testnet, read back from chain s
 | The EK certificate is checked on chain against Nuvoton's root (P-256) | Verified | `TpmTrust.verifyEk`, 648,327 gas; a software cert reverts `BadCertSignature` / `UntrustedRoot` |
 | A real copied EK cert does not let a software key in | Verified (the software-TPM run was off chain) | credential activation: the challenge is encrypted to the EK from the verified cert and bound to the receipt key's TPM name; a libtpms software TPM could not activate it, the real chip could |
 | The receipt key cannot leave the chip | Verified | the contract recomputes the TPM name from the public area and requires `fixedTPM`, `fixedParent`, `sensitiveDataOrigin`, `sign`; a key with forged attributes cannot bind or pledge |
-| One chip, one bond, however many keys it mints | Verified | pledges are keyed by EK hash; a second pledge and a second key from the same chip revert `AlreadyPledged` |
+| One chip backs one live bond, however many keys it mints | Verified | pledges are keyed by EK hash; within a registry a second pledge and a second key from the same chip revert `AlreadyPledged`. A new registry names its predecessor and refuses the chip (`PledgedEarlier`) until that bond is paid off: the first bond matured, then the same chip was pledged to the second |
 | The challenge is publicly auditable | Verified | the challenger reveals its seed after the secret is public; the dashboard rebuilds the posted credential byte for byte from chain data and reads "matches" |
 | Only chip-signed revenue is credited | Verified | `settleBatch` checks the RSA signature; unattested cash stays in `unaccounted()` |
-| Coupons pay on their own schedule | Verified | 4 coupons of 1.0 HBAR, 30 min apart, started 17:51 IST on 4 Dec: ticks 1 and 2 paid in full on the scheduled second, tick 3 missed on purpose (paid 0, arrears 1.0 HBAR, sweep on, chain kept going), tick 4 paid 0.934 of 2.0 due; `settleArrears()` then cleared the rest. 4.0 HBAR reached the distributor in all |
+| Coupons pay on their own schedule | Verified | First bond: 4 coupons of 1.0 HBAR, 30 min apart, started 17:51 IST on 4 Dec: ticks 1 and 2 paid in full on the scheduled second, tick 3 missed on purpose (paid 0, arrears 1.0 HBAR, sweep on, chain kept going), tick 4 paid 0.934 of 2.0 due; `settleArrears()` then cleared the rest. 4.0 HBAR reached the distributor in all |
+| The second bond's coupon chain runs | In progress | 14 coupons of 0.25 HBAR, 8 h apart, started 11:55 IST on 5 Dec; read back at 14:12 IST: coupon 1 paid 22,627,959 of 25,000,000 tinybar (reserve was short), arrears 2,372,041, cash sweep on, chain kept going. Coupon 2 is due 20:55 IST |
 | A stalled chain can be restarted, and a stale tick cannot pay twice | Verified | a vault with 2 HBAR made the tick fail `INSUFFICIENT_PAYER_BALANCE`; `kick()` after 120 s replaced the chain; ticks carry a sequence number |
 | The scheduler's fees never touch the servicer's balance | Verified | servicer balance unchanged through every tick; the vault fell by exactly the fees |
 | NameGate's distributor paid a real compliant holder from servicer money | Verified | coupon 8, 41,095,890 tinybar to investor A (pooled balance, so the specific tinybars are not traceable) |
@@ -148,7 +149,7 @@ Every claim below comes from a real execution on testnet, read back from chain s
 
 ## What the TPM proves, and what it does not
 
-The chip proves that each revenue batch was signed by one specific Nuvoton TPM, the one whose endorsement certificate chains to Nuvoton's root, and that the signing key cannot be copied out of it. It also stops one machine from backing two bonds.
+The chip proves that each revenue batch was signed by one specific Nuvoton TPM, the one whose endorsement certificate chains to Nuvoton's root, and that the signing key cannot be copied out of it. It also stops one machine from backing two bonds at once: a second bond for the same chip is refused until the first is paid off. That holds for registries that name their predecessor; nothing stops someone deploying a standalone registry, so a lender has to choose which registry it trusts.
 
 It does not prove the payers are real. The box signs whatever its own software receives, so if I pay my own box from wallets I funded, the chip attests that too. I did exactly that on purpose: a 27-payment wash burst from wallets funded by my issuer account, by an intermediary I funded, and by an unrelated account. The chip signed all of it.
 
@@ -268,12 +269,13 @@ The box service, the lender agents and the TPM scripts need a TPM 2.0 machine wi
 - **All revenue so far is mine.** Every payer is my own account or a wallet I funded. The lenders were also funded from accounts linked to the borrower: 2 USDC each from the box treasury, and 2 HBAR from lenderb to lendera. Both links are visible on the mirror node.
 - **Both lender agents run on the box itself**, on systemd timers. An independent lender would run elsewhere.
 - **The model is a weak judge.** It sees the right facts and often ignores them at bid time.
-- **The challenger is a script, not an agent.** The lender agents audit the chip's challenge from chain data, but none of them posted it, and a pledged chip cannot be re-bound, so this contract cannot be re-challenged.
+- **The challenger is a script, not an agent.** For the second bond lendera's own wallet posted the challenge (`box/scripts/46-lender-challenge.ts`) and the audit rebuilt it from chain data, but the model never decided to challenge. A pledged chip cannot be re-bound inside a registry, so each registry's challenge is one-shot. The first bond's challenge was posted by a separate wallet of mine.
 - **The humans are throwaway keys, not KYC'd people.** The auction contracts and the seller are venues the issuer authorised.
 - **The issuer still holds the resolver's admin roles.** It could re-grant itself a mandate key. That is visible on chain but not prevented.
 - **A lowered cap binds only after CCIP delivers it,** about 19 minutes. A faster attestation path exists in the mirror and is more centralised.
 - **Backer pricing is cut.** x402 issues the 402 quote before the payer is known, so a per-payer price would need a change to the protocol flow.
 - **"Machine-serviced debt", not a machine issuer.** The bond keeps its human issuer; the machine is the servicer whose cash flow pays it.
+- **Eligibility records lapse after 24 hours.** The compliance mirror drops a record that old, which makes an agent or the auction ineligible and makes `issue` to the seller revert. Republishing is permissionless but crosses CCIP in about 19 minutes; `box:refresh-compliance` does it, and I run it by hand.
 - **Testnet only.** The coupon chain and periods are minutes, not months, so a whole bond fits in a demo.
 
 ---
