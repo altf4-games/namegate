@@ -275,7 +275,7 @@ The box service, the lender agents and the TPM scripts need a TPM 2.0 machine wi
 - **A lowered cap binds only after CCIP delivers it,** about 19 minutes. A faster attestation path exists in the mirror and is more centralised.
 - **Backer pricing is cut.** x402 issues the 402 quote before the payer is known, so a per-payer price would need a change to the protocol flow.
 - **"Machine-serviced debt", not a machine issuer.** The bond keeps its human issuer; the machine is the servicer whose cash flow pays it.
-- **Eligibility records lapse after 24 hours.** The compliance mirror drops a record that old, which makes an agent or the auction ineligible and makes `issue` to the seller revert. Republishing is permissionless but crosses CCIP in about 19 minutes; `box:refresh-compliance` does it, and I run it by hand.
+- **Eligibility records lapse after 24 hours.** The compliance mirror drops a record that old, which makes an agent or the auction ineligible and makes `issue` to the seller revert. Republishing is permissionless but crosses CCIP in about 19 minutes; `box:refresh-compliance` does it: a job on my laptop runs it every 30 minutes and republishes a record once it is 16 hours old, so it only works while the laptop is awake.
 - **Testnet only.** The coupon chain and periods are minutes, not months, so a whole bond fits in a demo.
 
 ---
