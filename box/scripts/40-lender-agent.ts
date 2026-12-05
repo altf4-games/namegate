@@ -34,6 +34,8 @@ import { runLender } from "../agent/lender.js";
 import { auctionAbi, decodeAuctionRevert } from "../src/auction.js";
 import { mirrorRevertData, walletFromEnv } from "../src/chain.js";
 import { withGasPriceRetry } from "../src/gasRetry.js";
+// @ts-expect-error plain JS module shared with the dashboard
+import { readFund, fundWarnings } from "../dashboard/fundsModel.js";
 
 const need = (n: string) => {
   const v = process.env[n];
@@ -116,6 +118,9 @@ async function main() {
     console.log(`created decision topic ${topic} for ${name}`);
   }
   console.log(`${name} (${acct.account}) logs to HCS topic ${topic}`);
+  // Same floors the dashboard shows: a lender under them can still decide, but its bid or its model call may fail.
+  const fund = await readFund(fetch, MIRROR, { name, account: acct.account, role: "lender" });
+  for (const w of fundWarnings([fund])) console.log(`WARNING: ${w}`);
 
   const key = PrivateKey.fromStringECDSA(keyHex.replace(/^0x/, ""));
   const signer = createClientHederaSigner(acct.account, key, { network: "hedera:testnet" });
