@@ -1,0 +1,17 @@
+[
+ {"name":"floor compare <= ","old":"return balance < floor ? \"low\" : \"ok\";","new":"return balance <= floor ? \"low\" : \"ok\";"},
+ {"name":"floor compare inverted","old":"return balance < floor ? \"low\" : \"ok\";","new":"return balance > floor ? \"low\" : \"ok\";"},
+ {"name":"null balance treated ok","old":"if (balance === null || balance === undefined) return \"unknown\";","new":"if (balance === undefined) return \"unknown\";"},
+ {"name":"box floor lowered","old":"box: { hbar: 300_000_000n },","new":"box: { hbar: 30_000_000n },"},
+ {"name":"vault floor lowered","old":"vault: { hbar: 600_000_000n },","new":"vault: { hbar: 300_000_000n },"},
+ {"name":"lender usdc floor dropped","old":"lender: { hbar: 200_000_000n, usdc: 20_000n },","new":"lender: { hbar: 200_000_000n },"},
+ {"name":"non-200 trusted","old":"if (r.ok) {","new":"if (true) {"},
+ {"name":"missing usdc treated as plenty","old":"usdc = t ? BigInt(t.balance) : 0n;","new":"usdc = t ? BigInt(t.balance) : 10n ** 18n;"},
+ {"name":"wrong token","old":"x.token_id === USDC","new":"x.token_id !== USDC"},
+ {"name":"usdc ignored in status","old":"const statuses = [hbarStatus, usdcStatus].filter((s) => s !== null);","new":"const statuses = [hbarStatus];"},
+ {"name":"unknown counted ok","old":": statuses.includes(\"unknown\") ? \"unknown\" : \"ok\";","new":": \"ok\";"},
+ {"name":"low loses to unknown","old":"const status = statuses.includes(\"low\") ? \"low\" : statuses.includes(\"unknown\") ? \"unknown\" : \"ok\";","new":"const status = statuses.includes(\"unknown\") ? \"unknown\" : statuses.includes(\"low\") ? \"low\" : \"ok\";"},
+ {"name":"warnings drop unknown","old":".filter((r) => r.status !== \"ok\")","new":".filter((r) => r.status === \"low\")"},
+ {"name":"exception swallowed as zero","old":"  } catch {\n    hbar = null;","new":"  } catch {\n    hbar = 0n;"},
+ {"name":"unknown role tolerated","old":"if (!floor) throw new Error(`no floor for role ${role}`);","new":"if (!floor) return { name, account, role, status: \"ok\" };"}
+]
