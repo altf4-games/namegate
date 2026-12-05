@@ -13,7 +13,7 @@ export interface ModelAnswer {
 
 export interface BidResult {
   hash: string;
-  status: "success" | "reverted" | "not sent";
+  status: "success" | "reverted" | "not sent" | "refused in simulation";
   revert?: string;
   gasUsed?: string;
 }
@@ -24,6 +24,9 @@ export interface LenderDeps {
   ask(prompt: string): Promise<ModelAnswer>;
   log: DecisionLog;
   bid(plan: { maxPriceQ96: bigint; amountTinybar: bigint }): Promise<BidResult>;
+  /** Asks the auction what it would do with the bid, without sending it (a mirror-node eth_call). A refused bid still
+   * costs gas on Hedera (at least 80% of its limit), so a bid the auction or its hook would refuse is not sent. */
+  simulate?(plan: { maxPriceQ96: bigint; amountTinybar: bigint }): Promise<{ accepted: boolean; reason?: string }>;
   now(): number;
   /** "unaware" hides the mandate from the model (a labelled test of the on-chain guardrail); default "standard". */
   variant?: PromptVariant;
@@ -96,8 +99,20 @@ export async function runLender(d: LenderDeps): Promise<LenderRun> {
 
   let bid: BidResult | null = null;
   if (plan?.kind === "bid") {
-    try {
-      bid = await d.bid({ maxPriceQ96: plan.maxPriceQ96, amountTinybar: plan.amountTinybar });
+    const ask = { maxPriceQ96: plan.maxPriceQ96, amountTinybar: plan.amountTinybar };
+    let refused: string | null = null;
+    if (d.simulate) {
+      try {
+        const sim = await d.simulate(ask);
+        if (!sim.accepted) refused = sim.reason ?? "no reason given";
+      } catch {
+        // A simulation that cannot answer decides nothing; the chain does.
+        refused = null;
+      }
+    }
+    if (refused !== null) bid = { hash: "", status: "refused in simulation", revert: refused };
+    else try {
+      bid = await d.bid(ask);
     } catch (e) {
       // The decision is already on the ledger; a bid that could not be sent (no funds, no network) must still get an outcome.
       bid = { hash: "", status: "not sent", revert: (e as Error).message.split("\n")[0].slice(0, 300) };
@@ -105,7 +120,7 @@ export async function runLender(d: LenderDeps): Promise<LenderRun> {
   }
   const outcome = await d.log.post({
     v: 1, type: "lender-outcome", agent: d.agent, atS: d.now(), decisionSequence: decisionMsg.sequence,
-    result: bid ? (bid.status === "success" ? "bid accepted" : bid.status === "not sent" ? "bid not sent" : "bid rejected") : "no bid",
+    result: bid ? (bid.status === "success" ? "bid accepted" : bid.status === "not sent" ? "bid not sent" : bid.status === "refused in simulation" ? "refused in simulation" : "bid rejected") : "no bid",
     why: plan?.kind === "none" ? plan.why : decision ? null : "no valid decision",
     bid: bid ? { txHash: bid.hash, status: bid.status, revert: bid.revert ?? null, gasUsed: bid.gasUsed ?? null } : null,
   });

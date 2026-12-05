@@ -6,8 +6,8 @@
  },
  {
   "name": "bid made even when the plan is none",
-  "old": "if (plan?.kind === \"bid\") {\n    try {",
-  "new": "if (plan) {\n    try {"
+  "old": "if (plan?.kind === \"bid\") {\n    const ask",
+  "new": "if (plan) {\n    const ask"
  },
  {
   "name": "decision log failure swallowed",
@@ -41,8 +41,8 @@
  },
  {
   "name": "retry reason not passed",
-  "old": "const prompt = buildPrompt(facts, lastError);",
-  "new": "const prompt = buildPrompt(facts);"
+  "old": "const prompt = buildPrompt(facts, lastError, d.variant);",
+  "new": "const prompt = buildPrompt(facts, undefined, d.variant);"
  },
  {
   "name": "attempt error not recorded",
@@ -71,8 +71,8 @@
  },
  {
   "name": "outcome result mislabelled",
-  "old": "(bid.status === \"success\" ? \"bid accepted\" : bid.status === \"not sent\" ? \"bid not sent\" : \"bid rejected\")",
-  "new": "(bid.status === \"success\" ? \"bid rejected\" : \"bid accepted\")"
+  "old": "(bid.status === \"success\" ? \"bid accepted\" : bid.status === \"not sent\"",
+  "new": "(bid.status === \"success\" ? \"bid rejected\" : bid.status === \"not sent\""
  },
  {
   "name": "revert reason dropped",
@@ -101,8 +101,8 @@
  },
  {
   "name": "unsent bid outcome labelled rejected",
-  "old": "bid.status === \"not sent\" ? \"bid not sent\" : \"bid rejected\"",
-  "new": "\"bid rejected\""
+  "old": "bid.status === \"not sent\" ? \"bid not sent\" :",
+  "new": "bid.status === \"not sent\" ? \"bid rejected\" :"
  },
  {
   "name": "unsent bid error swallowed into success",
@@ -113,5 +113,30 @@
   "name": "unsent bid error propagates",
   "old": "    } catch (e) {\n      // The decision",
   "new": "    } catch (e) {\n      throw e;\n      // The decision"
+ },
+ {
+  "name": "simulation refusal ignored",
+  "old": "if (!sim.accepted) refused = sim.reason ?? \"no reason given\";",
+  "new": "if (false) refused = sim.reason ?? \"no reason given\";"
+ },
+ {
+  "name": "simulation accept treated as refusal",
+  "old": "if (!sim.accepted) refused",
+  "new": "if (sim.accepted) refused"
+ },
+ {
+  "name": "failed simulation blocks the bid",
+  "old": "        // A simulation that cannot answer decides nothing; the chain does.\n        refused = null;",
+  "new": "        refused = \"simulation failed\";"
+ },
+ {
+  "name": "refused bid still sent",
+  "old": "if (refused !== null) bid = { hash: \"\", status: \"refused in simulation\", revert: refused };\n    else try {",
+  "new": "if (refused !== null) bid = { hash: \"\", status: \"refused in simulation\", revert: refused };\n    try {"
+ },
+ {
+  "name": "refusal outcome mislabelled",
+  "old": "bid.status === \"refused in simulation\" ? \"refused in simulation\" : \"bid rejected\"",
+  "new": "bid.status === \"refused in simulation\" ? \"bid rejected\" : \"bid rejected\""
  }
 ]

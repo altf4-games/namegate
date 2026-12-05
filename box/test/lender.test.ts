@@ -223,3 +223,30 @@ test("the unaware variant asks with the unaware prompt and the decision record s
   assert.equal(s.prompts[0], buildPrompt(facts));
   assert.equal(s.posted.find((r) => r.type === "lender-decision")!.promptVersion, PROMPT_VERSION);
 });
+
+test("a bid the auction would refuse in simulation is not sent; the outcome says so and names the reason", async () => {
+  const h = harness();
+  h.deps.simulate = async (plan) => { h.calls.push(`simulate:${plan.maxPriceQ96}:${plan.amountTinybar}`); return { accepted: false, reason: "NotEligible(0x82)" }; };
+  const r = await runLender(h.deps);
+  assert.deepEqual(h.calls.filter((c) => c !== "gather" && c !== "ask"), ["post:lender-facts", "post:lender-decision", `simulate:${FLOOR * 2n}:5000`, "post:lender-outcome"]);
+  const outcome = h.posted.find((p) => p.type === "lender-outcome")!;
+  assert.equal(outcome.result, "refused in simulation");
+  assert.deepEqual(outcome.bid, { txHash: "", status: "refused in simulation", revert: "NotEligible(0x82)", gasUsed: null });
+  assert.equal(r.bid?.status, "refused in simulation");
+});
+
+test("a bid the simulation accepts is then sent", async () => {
+  const h = harness();
+  h.deps.simulate = async () => { h.calls.push("simulate"); return { accepted: true }; };
+  const r = await runLender(h.deps);
+  assert.deepEqual(h.calls.filter((c) => c !== "gather" && c !== "ask"), ["post:lender-facts", "post:lender-decision", "simulate", `bid:${FLOOR * 2n}:5000`, "post:lender-outcome"]);
+  assert.equal(r.bid?.status, "success");
+});
+
+test("a simulation that cannot answer does not block the bid: the chain decides", async () => {
+  const h = harness();
+  h.deps.simulate = async () => { h.calls.push("simulate"); throw new Error("mirror down"); };
+  const r = await runLender(h.deps);
+  assert.ok(h.calls.includes(`bid:${FLOOR * 2n}:5000`));
+  assert.equal(r.bid?.status, "success");
+});
