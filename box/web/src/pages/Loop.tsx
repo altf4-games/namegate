@@ -6,6 +6,7 @@ import board from "../../../dashboard/img/board.png";
 import { Say, Caveat } from "../ui/bits";
 import { Receipt } from "../ui/Receipt";
 import { Contracts } from "../ui/Contracts";
+import { Funds } from "../ui/Funds";
 import { STATIONS, go } from "../ui/shell";
 import { useLoad, useNow } from "../lib/useLoad";
 import { CONFIG, readChain, readTopic, deriveView, readSchedule, readAuctionState, readMandates, readCertificate, readQuote, hbar } from "../lib/data";
@@ -80,6 +81,7 @@ export function Loop() {
         </ol>
       </section>
 
+      <Funds />
       <Contracts />
 
       <Caveat>Everything on these pages is read live from Hedera testnet and Sepolia, in your browser. The revenue so far comes from accounts I control, and each page says what its piece does not prove.</Caveat>

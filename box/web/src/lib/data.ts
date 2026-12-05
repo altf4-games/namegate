@@ -7,6 +7,7 @@ export { readCertificate } from "../../../dashboard/certModel.js";
 export { readChipCalls, chainOf, STEPS } from "../../../dashboard/chipModel.js";
 export { readMandates, readMandateRefusals, ENS, PAST_AUCTIONS } from "../../../dashboard/mandateModel.js";
 export { probeBid, priceToQ96 } from "../../../dashboard/probe.js";
+export { readFunds, fundWarnings } from "../../../dashboard/fundsModel.js";
 export { replayTopic, preload, decodeFacts } from "../../../dashboard/replay.js";
 import { CONFIG } from "../../../dashboard/model.js";
 
@@ -15,8 +16,8 @@ export const DEMO_TRUST = "0x71e3482f5c5e9dab95168cbbcf7fbfeb69e14fcf";
 export const FEE_VAULT_NOTE = "a separate fee vault contract pays for running each scheduled call";
 
 export const LENDERS = [
-  { name: "lendera", topic: "0.0.11726893", ens: "lendera.namegate.eth", id: 250, evm: "0x824770af596121642db2caae4949e731c9f63245" },
-  { name: "lenderb", topic: "0.0.11726928", ens: "lenderb.namegate.eth", id: 249, evm: "0x60b2b92b2bb0a74893581ca3917547110d9efb0f" },
+  { name: "lendera", account: "0.0.11723154", topic: "0.0.11726893", ens: "lendera.namegate.eth", id: 250, evm: "0x824770af596121642db2caae4949e731c9f63245" },
+  { name: "lenderb", account: "0.0.11723166", topic: "0.0.11726928", ens: "lenderb.namegate.eth", id: 249, evm: "0x60b2b92b2bb0a74893581ca3917547110d9efb0f" },
 ] as const;
 
 export type Quote = { payment: { amountTinybar: string; payTo?: string }; rescue?: { discountBps: string | number; fullPriceTinybar: string } | null; priceBasis?: string } | null;
