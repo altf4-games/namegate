@@ -1,0 +1,10 @@
+[
+ {"name":"in-flight window ignored","old":"if (e.lastSentS !== null && nowS - e.lastSentS < IN_FLIGHT_S) return false;","new":""},
+ {"name":"in-flight boundary off by one","old":"nowS - e.lastSentS < IN_FLIGHT_S","new":"nowS - e.lastSentS <= IN_FLIGHT_S"},
+ {"name":"never-held record skipped","old":"if (e.staleS === null) return true;","new":"if (e.staleS === null) return false;"},
+ {"name":"unauthorised record not refreshed","old":"return !e.authorized || e.staleS >= REFRESH_AFTER_S;","new":"return e.staleS >= REFRESH_AFTER_S;"},
+ {"name":"old record not refreshed","old":"return !e.authorized || e.staleS >= REFRESH_AFTER_S;","new":"return !e.authorized;"},
+ {"name":"refresh boundary off by one","old":"e.staleS >= REFRESH_AFTER_S","new":"e.staleS > REFRESH_AFTER_S"},
+ {"name":"refresh threshold at the mirror's limit","old":"export const REFRESH_AFTER_S = 16 * 3_600;","new":"export const REFRESH_AFTER_S = 24 * 3_600;"},
+ {"name":"in-flight window shortened to nothing","old":"export const IN_FLIGHT_S = 45 * 60;","new":"export const IN_FLIGHT_S = 0;"}
+]
