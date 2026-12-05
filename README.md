@@ -28,8 +28,10 @@ NameGate's compliance mirror still decides who may hold the bond. The agents, th
 
 ## How it works
 
+The money: the box earns, the chip signs, the contract pays.
+
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Box["Dell OptiPlex 7040 (the borrower)"]
         LLM["Qwen2.5 1.5B on llama.cpp"]
         X["x402 seller<br/>HBAR via Blocky402"]
@@ -40,29 +42,41 @@ flowchart LR
     subgraph Hedera["Hedera testnet"]
         T["TpmTrust<br/>EK cert, credential activation,<br/>one pledge per chip"]
         S["BondServicer<br/>reserve first, then operator"]
-        V["FeeVault<br/>pays the scheduler"]
         HSS["Schedule Service 0x16b<br/>HIP-1215"]
+        V["FeeVault<br/>pays the scheduler"]
         D["NameGate CouponDistributor"]
-        CCA["Uniswap CCA<br/>(unmodified)"]
-        H["RevenueBackedHook<br/>mandate caps + revenue limit"]
-        M["MandateMirror"]
-        HCS["HCS topics<br/>ledger, agent decisions"]
     end
+    TPM -->|"settleBatch: RSA signature checked"| T
+    X -->|"payTo = servicer"| S
+    T -->|"credits signed revenue"| S
+    S <-->|"payCoupon(seq), scheduled by the contract"| HSS
+    V -.->|"pays each tick"| HSS
+    S -->|coupon| D
+```
+
+The market: humans set limits on ENS, agents bid, Uniswap's hook enforces both.
+
+```mermaid
+flowchart TB
     subgraph Sepolia["Ethereum Sepolia (ENSv2)"]
         ENS["lendera.namegate.eth<br/>mandate.max-price<br/>mandate.max-exposure"]
         MB["MandateBeacon"]
+        ENS --> MB
     end
-    TPM -->|"settleBatch: RSA sig checked"| T
-    T --> S
-    X -->|"payTo = servicer"| S
-    S <-->|"payCoupon(seq), scheduled by the contract"| HSS
-    V -. pays each tick .-> HSS
-    S -->|coupon| D
-    ENS --> MB -->|CCIP| M --> H
-    S -->|totalCredited| H
+    subgraph Hedera["Hedera testnet"]
+        M["MandateMirror"]
+        CCA["Uniswap CCA<br/>(unmodified)"]
+        H["RevenueBackedHook<br/>mandate caps + revenue limit"]
+        S["BondServicer"]
+        HCS["HCS topic per agent"]
+    end
+    A["Lender agents<br/>(facts in code, decision by a model)"]
+    MB -->|CCIP| M
+    M --> H
+    A -->|"1. facts, decision"| HCS
+    A -->|"2. submitBid"| CCA
     CCA -->|"validate() on every bid"| H
-    A["Lender agents<br/>(facts in code, decision by a model)"] -->|"facts, decision, outcome"| HCS
-    A -->|submitBid| CCA
+    S -->|totalCredited| H
 ```
 
 **The box sells inference.** `POST /v1/complete` answers 402 with an x402 `exact` quote in HBAR, priced at 0.05 US cents through Hedera's exchange-rate system contract (`0x168`). The `payTo` is the bond servicer's own account, so the money never touches the operator. Every paid call becomes a receipt in an append-only ledger and a message on an HCS topic.
