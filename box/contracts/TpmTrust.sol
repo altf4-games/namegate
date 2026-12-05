@@ -21,10 +21,23 @@ import {RSA} from "@openzeppelin/contracts/utils/cryptography/RSA.sol";
 ///    can burn a chip's single slot, and it is keyed by the EK hash, not by the receipt key
 ///    (a TPM can create unlimited keys).
 /// 4. `settleBatch`: only the pledged bond may consume batches, each signed by the receipt key.
+/// 5. Moving on: a pledge here is permanent, so a chip that backed a matured bond can only back a new one through a
+///    new registry. A registry names its `predecessor` and refuses a pledge while any earlier registry in that line
+///    holds the chip for a bond that is not paid off (every coupon paid, no arrears). Without this, a second registry
+///    would quietly break "one chip, one bond".
 ///
 /// What this does not prove: that the revenue behind a batch is real, which software produced it,
 /// or that the challenger was honest. A challenger colluding with the operator can bind a software
-/// key; the revealed seed makes that detectable, not impossible.
+/// key; the revealed seed makes that detectable, not impossible. Nor does rule 5 stop anyone from deploying a registry
+/// with no predecessor: it only holds for the line of registries a lender chooses to trust, which it checks by reading
+/// `predecessor`.
+/// What a registry reads from a bond to decide whether it still holds a chip (BondServicer has all three).
+interface IBondStatus {
+    function couponsDone() external view returns (uint256);
+    function couponCount() external view returns (uint256);
+    function arrears() external view returns (uint256);
+}
+
 contract TpmTrust {
     // P-256 group order. OpenZeppelin's verifier only accepts low-s signatures.
     uint256 private constant N = 0xFFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551;
@@ -34,6 +47,8 @@ contract TpmTrust {
     bytes private constant RSA_ENCRYPTION = hex"300d06092a864886f70d0101010500";
 
     address public immutable admin;
+    /// The registry this one follows (zero = none). Read-only use: its pledges block pledges here until paid off.
+    address public immutable predecessor;
 
     struct Challenge {
         bytes32 ekHash;
@@ -78,11 +93,14 @@ contract TpmTrust {
     error SeedAlreadyRevealed();
     error NotBound();
     error AlreadyPledged(address bond);
+    error PledgedEarlier(address bond);
+    error PredecessorUnreadable();
     error NotPledgedBond();
     error BadSignature();
 
-    constructor(address admin_) {
+    constructor(address admin_, address predecessor_) {
         admin = admin_;
+        predecessor = predecessor_;
     }
 
     /// Admin-set trust anchor (flagged: whoever controls this list decides what counts as a genuine chip).
@@ -158,9 +176,47 @@ contract TpmTrust {
         if (modulus.length == 0) revert NotBound();
         address current = pledgedTo[ekHash];
         if (current != address(0)) revert AlreadyPledged(current);
+        address earlier = _earlierLiveBond(ekHash);
+        if (earlier != address(0)) revert PledgedEarlier(earlier);
         if (!RSA.pkcs1Sha256(pledgeMessage(ekHash, bond), signature, hex"010001", modulus)) revert BadSignature();
         pledgedTo[ekHash] = bond;
         emit Pledged(ekHash, bond);
+    }
+
+    /// The bond that still holds this chip, in this registry or any earlier one in the line, or zero if none does.
+    /// A bond holds the chip until it reports every coupon paid and no arrears; one that cannot report counts as live.
+    function liveBond(bytes32 ekHash) public view returns (address) {
+        address bond = pledgedTo[ekHash];
+        if (bond != address(0) && !_paidOff(bond)) return bond;
+        return _earlierLiveBond(ekHash);
+    }
+
+    function _earlierLiveBond(bytes32 ekHash) private view returns (address) {
+        if (predecessor == address(0)) return address(0);
+        (bool ok, uint256 b) = _read(predecessor, abi.encodeWithSignature("liveBond(bytes32)", ekHash));
+        if (ok) return address(uint160(b));
+        // The first registry has no liveBond and no predecessor of its own: only its pledge counts.
+        (ok, b) = _read(predecessor, abi.encodeWithSignature("pledgedTo(bytes32)", ekHash));
+        if (!ok) revert PredecessorUnreadable();
+        address bond = address(uint160(b));
+        return bond != address(0) && !_paidOff(bond) ? bond : address(0);
+    }
+
+    function _paidOff(address bond) private view returns (bool) {
+        (bool ok, uint256 count) = _read(bond, abi.encodeCall(IBondStatus.couponCount, ()));
+        if (!ok || count == 0) return false;
+        (bool ok2, uint256 done) = _read(bond, abi.encodeCall(IBondStatus.couponsDone, ()));
+        if (!ok2 || done < count) return false;
+        (bool ok3, uint256 owed) = _read(bond, abi.encodeCall(IBondStatus.arrears, ()));
+        return ok3 && owed == 0;
+    }
+
+    /// One word from a view call; false if the target reverts, has no code or returns anything but 32 bytes.
+    function _read(address target, bytes memory data) private view returns (bool ok, uint256 v) {
+        bytes memory ret;
+        (ok, ret) = target.staticcall(data);
+        if (!ok || ret.length != 32) return (false, 0);
+        v = abi.decode(ret, (uint256));
     }
 
     // ---- receipts ------------------------------------------------------------------------------------------

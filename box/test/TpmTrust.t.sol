@@ -3,6 +3,7 @@ pragma solidity ^0.8.26;
 
 import {Test} from "forge-std/Test.sol";
 import {TpmTrust} from "../contracts/TpmTrust.sol";
+import {MockBondStatus, MockFirstTrust, Mute, PartialBond} from "./doubles/Doubles.sol";
 
 /// Every positive case runs on real data from the Dell OptiPlex's Nuvoton TPM: its EK certificate,
 /// the public area of a non-exportable receipt key that chip created, a secret the chip recovered
@@ -35,7 +36,7 @@ contract TpmTrustTest is Test {
 
     function setUp() public {
         vm.chainId(296);
-        deployCodeTo("TpmTrust.sol:TpmTrust", abi.encode(ADMIN), TRUST);
+        deployCodeTo("TpmTrust.sol:TpmTrust", abi.encode(ADMIN, address(0)), TRUST);
         trust = TpmTrust(TRUST);
         vm.prank(ADMIN);
         trust.trustRoot(ROOT_X, ROOT_Y);
@@ -297,6 +298,167 @@ contract TpmTrustTest is Test {
         uint256 id = trust.challenge(ekHash, keyName, keccak256(secret), CREDENTIAL);
         vm.expectRevert(abi.encodeWithSelector(TpmTrust.AlreadyPledged.selector, BOND));
         trust.reveal(id, secret, pub);
+    }
+
+    // ---- moving a chip to a new registry only after its bond is paid off ---------------------------------
+    //
+    // The pledge signature covers the registry's own address, so the real chip's fixture signature only fits the
+    // registry at TRUST. These tests put a registry with a predecessor at that address and stand in for the
+    // earlier registry and its bond with doubles.
+
+    function _successorOf(address pred) internal {
+        deployCodeTo("TpmTrust.sol:TpmTrust", abi.encode(ADMIN, pred), TRUST);
+        vm.prank(ADMIN);
+        trust.trustRoot(ROOT_X, ROOT_Y);
+    }
+
+    function _firstTrustHolding(address bond) internal returns (MockFirstTrust first) {
+        first = new MockFirstTrust();
+        first.setPledge(ekHash, bond);
+    }
+
+    function test_aChipWhoseEarlierBondIsPaidOffCanBePledgedInTheNextRegistry() public {
+        MockBondStatus old = new MockBondStatus(4, 4, 0);
+        _successorOf(address(_firstTrustHolding(address(old))));
+        assertEq(trust.liveBond(ekHash), address(0));
+        _pledged();
+        assertEq(trust.pledgedTo(ekHash), BOND);
+    }
+
+    function test_aChipWhoseEarlierBondHasCouponsLeftCannotBePledged() public {
+        MockBondStatus old = new MockBondStatus(3, 4, 0);
+        _successorOf(address(_firstTrustHolding(address(old))));
+        assertEq(trust.liveBond(ekHash), address(old));
+        _bound();
+        vm.expectRevert(abi.encodeWithSelector(TpmTrust.PledgedEarlier.selector, address(old)));
+        trust.pledge(ekHash, BOND, pledgeSig);
+    }
+
+    function test_aChipWhoseEarlierBondStillOwesArrearsCannotBePledged() public {
+        MockBondStatus old = new MockBondStatus(4, 4, 1);
+        _successorOf(address(_firstTrustHolding(address(old))));
+        _bound();
+        vm.expectRevert(abi.encodeWithSelector(TpmTrust.PledgedEarlier.selector, address(old)));
+        trust.pledge(ekHash, BOND, pledgeSig);
+    }
+
+    function test_anEarlierBondThatCannotReportItsStateCountsAsLive() public {
+        address mute = address(new Mute());
+        _successorOf(address(_firstTrustHolding(mute)));
+        assertEq(trust.liveBond(ekHash), mute);
+        _bound();
+        vm.expectRevert(abi.encodeWithSelector(TpmTrust.PledgedEarlier.selector, mute));
+        trust.pledge(ekHash, BOND, pledgeSig);
+    }
+
+    function test_aBondWithNoCouponsIsNotPaidOff() public {
+        MockBondStatus old = new MockBondStatus(0, 0, 0);
+        _successorOf(address(_firstTrustHolding(address(old))));
+        assertEq(trust.liveBond(ekHash), address(old));
+    }
+
+    function test_aChipTheEarlierRegistryNeverHeldIsFree() public {
+        _successorOf(address(new MockFirstTrust()));
+        assertEq(trust.liveBond(ekHash), address(0));
+        _pledged();
+    }
+
+    function test_withNoPredecessorOnlyThisRegistryCounts() public {
+        assertEq(trust.predecessor(), address(0));
+        assertEq(trust.liveBond(ekHash), address(0));
+        _pledged();
+        assertEq(trust.liveBond(ekHash), BOND, "a bond that reports nothing counts as live");
+    }
+
+    function test_theCheckFollowsTheWholeLineOfRegistries() public {
+        // first registry (old style) holds the chip for a live bond; the middle registry never held it.
+        MockBondStatus live = new MockBondStatus(1, 4, 0);
+        MockFirstTrust first = _firstTrustHolding(address(live));
+        TpmTrust middle = new TpmTrust(ADMIN, address(first));
+        assertEq(middle.liveBond(ekHash), address(live), "the middle registry sees the first one's live bond");
+        _successorOf(address(middle));
+        assertEq(trust.liveBond(ekHash), address(live), "and so does the newest");
+        _bound();
+        vm.expectRevert(abi.encodeWithSelector(TpmTrust.PledgedEarlier.selector, address(live)));
+        trust.pledge(ekHash, BOND, pledgeSig);
+
+        live.set(4, 4, 0);
+        assertEq(trust.liveBond(ekHash), address(0));
+        trust.pledge(ekHash, BOND, pledgeSig);
+    }
+
+    function _payOff(address bond) internal {
+        MockBondStatus paid = new MockBondStatus(4, 4, 0);
+        vm.etch(bond, address(paid).code);
+        vm.store(bond, bytes32(uint256(0)), bytes32(uint256(4)));
+        vm.store(bond, bytes32(uint256(1)), bytes32(uint256(4)));
+    }
+
+    function test_aNewerRegistrySeesTheRealChipPledgedHereUntilItsBondIsPaidOff() public {
+        _pledged();
+        TpmTrust next = new TpmTrust(ADMIN, TRUST);
+        assertEq(next.liveBond(ekHash), BOND);
+        _payOff(BOND);
+        assertEq(next.liveBond(ekHash), address(0));
+    }
+
+    function test_aPredecessorThatAnswersNeitherQuestionBlocksEveryPledge() public {
+        _successorOf(address(new Mute()));
+        vm.expectRevert(TpmTrust.PredecessorUnreadable.selector);
+        trust.liveBond(ekHash);
+        _bound();
+        vm.expectRevert(TpmTrust.PredecessorUnreadable.selector);
+        trust.pledge(ekHash, BOND, pledgeSig);
+    }
+
+    function test_aBondThatReturnsTheWrongShapeCountsAsLive() public {
+        // A first-style registry is itself not a bond: asked for couponCount it reverts, so it reads as live.
+        MockFirstTrust notABond = new MockFirstTrust();
+        _successorOf(address(_firstTrustHolding(address(notABond))));
+        assertEq(trust.liveBond(ekHash), address(notABond));
+    }
+
+    function _holdsLiveOrNot(address bond) internal returns (address) {
+        _successorOf(address(_firstTrustHolding(bond)));
+        return trust.liveBond(ekHash);
+    }
+
+    function test_aBondThatAnswersAllThreeQuestionsCorrectlyIsPaidOff() public {
+        address b = address(new PartialBond(true, true, true, false));
+        assertEq(_holdsLiveOrNot(b), address(0), "control for the partial-bond cases below");
+    }
+
+    function test_aBondThatCannotReportItsArrearsCountsAsLive() public {
+        address b = address(new PartialBond(true, true, false, false));
+        assertEq(_holdsLiveOrNot(b), b);
+    }
+
+    function test_aBondThatCannotReportCouponsDoneCountsAsLive() public {
+        address b = address(new PartialBond(true, false, true, false));
+        assertEq(_holdsLiveOrNot(b), b);
+    }
+
+    function test_aBondThatCannotReportItsCouponCountCountsAsLive() public {
+        address b = address(new PartialBond(false, true, true, false));
+        assertEq(_holdsLiveOrNot(b), b);
+    }
+
+    function test_aBondThatAnswersWithMoreThanOneWordCountsAsLive() public {
+        address b = address(new PartialBond(true, true, true, true));
+        assertEq(_holdsLiveOrNot(b), b);
+    }
+
+    function test_aBondAddressWithNoCodeCountsAsLive() public {
+        address b = address(0xDEADBEEF);
+        assertEq(_holdsLiveOrNot(b), b);
+    }
+
+    function test_aPledgeInThisRegistryStillBlocksASecondOneAfterItsBondIsPaidOff() public {
+        _pledged();
+        _payOff(BOND);
+        assertEq(trust.liveBond(ekHash), address(0));
+        vm.expectRevert(abi.encodeWithSelector(TpmTrust.AlreadyPledged.selector, BOND));
+        trust.pledge(ekHash, BOND, pledgeSig);
     }
 
     // ---- receipts ---------------------------------------------------------------------------------

@@ -132,3 +132,58 @@ contract ReentrantOperator {
 
 /// Rejects every plain transfer (no receive or fallback), to stand in for a distributor that cannot take funds.
 contract RejectsFunds {}
+
+/// A bond as a registry sees it when deciding whether a chip is still held: coupons done, coupons in all, arrears.
+contract MockBondStatus {
+    uint256 public couponsDone;
+    uint256 public couponCount;
+    uint256 public arrears;
+
+    constructor(uint256 done, uint256 count, uint256 owed) {
+        couponsDone = done;
+        couponCount = count;
+        arrears = owed;
+    }
+
+    function set(uint256 done, uint256 count, uint256 owed) external {
+        couponsDone = done;
+        couponCount = count;
+        arrears = owed;
+    }
+}
+
+/// The first TpmTrust on testnet: it has `pledgedTo` and nothing that names its own predecessor.
+contract MockFirstTrust {
+    mapping(bytes32 => address) public pledgedTo;
+
+    function setPledge(bytes32 ekHash, address bond) external {
+        pledgedTo[ekHash] = bond;
+    }
+}
+
+/// Answers nothing: neither a bond nor a registry.
+contract Mute {}
+
+/// A bond that answers only some of the three questions a registry asks, or answers with the wrong shape.
+contract PartialBond {
+    bool public hasCount;
+    bool public hasDone;
+    bool public hasArrears;
+    bool public longAnswer;
+
+    constructor(bool count, bool done, bool owed, bool long_) {
+        hasCount = count;
+        hasDone = done;
+        hasArrears = owed;
+        longAnswer = long_;
+    }
+
+    fallback(bytes calldata) external returns (bytes memory) {
+        bytes4 sel = bytes4(msg.sig);
+        bool answers = (sel == bytes4(keccak256("couponCount()")) && hasCount) || (sel == bytes4(keccak256("couponsDone()")) && hasDone)
+            || (sel == bytes4(keccak256("arrears()")) && hasArrears);
+        if (!answers) revert("no such function");
+        uint256 v = sel == bytes4(keccak256("arrears()")) ? 0 : 4;
+        return longAnswer ? abi.encode(v, uint256(1)) : abi.encode(v);
+    }
+}

@@ -43,7 +43,7 @@ contract BondServicerIntegrationTest is Test {
         vm.chainId(296);
         vm.etch(address(0x16b), address(new MockHss()).code);
 
-        deployCodeTo("TpmTrust.sol:TpmTrust", abi.encode(ADMIN), TRUST);
+        deployCodeTo("TpmTrust.sol:TpmTrust", abi.encode(ADMIN, address(0)), TRUST);
         trust = TpmTrust(TRUST);
         vm.prank(ADMIN);
         trust.trustRoot(ROOT_X, ROOT_Y);
