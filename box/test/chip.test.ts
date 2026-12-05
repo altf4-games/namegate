@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { chipFacts, type ChipEvents } from "../agent/chip.js";
+import { chipFacts, couponHistory, type ChipEvents } from "../agent/chip.js";
 import { makeCredential, nameOf, encodeMaterial } from "../src/credential.js";
 
 const hex = (b: Buffer) => `0x${b.toString("hex")}`;
@@ -112,4 +112,27 @@ test("garbage hex in an event is reported, not thrown", () => {
 test("seed material of the wrong length is reported as no match, not thrown", () => {
   const f = chipFacts({ trust: "0xT", ekHash: EK, servicer: SERVICER }, events({ seedRevealed: [{ id: "1", seed: hex(Buffer.alloc(10, 1)), atS: "130" }] }));
   assert.equal(f.challenges[0].credentialAudit, "does not match");
+});
+
+test("the earlier bond is empty until the chain reader fills it in", () => {
+  assert.equal(chipFacts({ trust: "0xT", ekHash: EK, servicer: SERVICER }, events()).earlierBond, null);
+});
+
+test("coupons that paid what was due, or more, count as paid in full; less than due counts as short", () => {
+  assert.deepEqual(couponHistory([]), { couponsPaidInFull: 0, couponsShort: 0 });
+  assert.deepEqual(
+    couponHistory([
+      { index: "1", due: "100000000", paid: "100000000", shortfall: "0" },
+      { index: "2", due: "100000000", paid: "100000000", shortfall: "0" },
+      { index: "3", due: "100000000", paid: "0", shortfall: "100000000" },
+      { index: "4", due: "200000000", paid: "93400000", shortfall: "106600000" },
+      { index: "5", due: "100000000", paid: "100000001", shortfall: "0" },
+    ]),
+    { couponsPaidInFull: 3, couponsShort: 2 },
+  );
+});
+
+test("a coupon that paid exactly what was due is not short, and one tinybar under is", () => {
+  assert.deepEqual(couponHistory([{ index: "1", due: "10", paid: "10", shortfall: "0" }]), { couponsPaidInFull: 1, couponsShort: 0 });
+  assert.deepEqual(couponHistory([{ index: "1", due: "10", paid: "9", shortfall: "1" }]), { couponsPaidInFull: 0, couponsShort: 1 });
 });

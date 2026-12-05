@@ -22,7 +22,34 @@ export interface ChipFacts {
   pledges: Array<{ bond: string; atS: number }>;
   pledgedToThisServicer: boolean;
   challenges: Array<{ id: string; challenger: string; challengedAtS: number; boundAtS: number | null; seedRevealed: boolean; credentialAudit: string }>;
+  /** What the chip's previous bond did, when this trust contract names a predecessor registry that held the chip. Null otherwise. */
+  earlierBond: EarlierBond | null;
   note: string;
+}
+
+/** The facts about the bond this chip backed before, read from that bond itself: its numbers and its coupon history. Nothing is concluded here. */
+export interface EarlierBond {
+  registry: string;
+  bond: string;
+  couponsDone: string;
+  couponCount: string;
+  arrears: string;
+  totalCreditedTinybar: string;
+  totalToDistributorTinybar: string;
+  /** From the CouponPaid events: coupons that paid everything due, and coupons that paid less than was due (a shortfall). */
+  couponsPaidInFull: number;
+  couponsShort: number;
+}
+
+/** Counts coupons from the earlier servicer's CouponPaid events: a coupon is short when it paid less than was due. */
+export function couponHistory(events: Ev[]): { couponsPaidInFull: number; couponsShort: number } {
+  let full = 0;
+  let short = 0;
+  for (const e of events) {
+    if (BigInt(e.paid) >= BigInt(e.due)) full++;
+    else short++;
+  }
+  return { couponsPaidInFull: full, couponsShort: short };
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -60,6 +87,7 @@ export function chipFacts(id: { trust: string; ekHash: string; servicer: string 
     pledges,
     pledgedToThisServicer: pledges.some((p) => same(p.bond, id.servicer)),
     challenges,
+    earlierBond: null,
     note: "ekVerified: the contract checked this endorsement key's certificate against its trusted root. A credential audit that matches means a challenger encrypted a secret to that key and the receipt key's TPM name, and the box revealed the secret, so only a TPM holding that key could have. It does not say the buyers are honest.",
   };
 }

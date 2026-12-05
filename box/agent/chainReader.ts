@@ -1,6 +1,6 @@
 import { decodeEventLog, namehash, parseAbi, type Hex, type PublicClient } from "viem";
 import type { ChainReader } from "./facts.js";
-import { chipFacts } from "./chip.js";
+import { chipFacts, couponHistory, type EarlierBond } from "./chip.js";
 import { hederaRateSource } from "../service/rateHedera.js";
 
 const servicerAbi = parseAbi([
@@ -25,8 +25,11 @@ const servicerAbi = parseAbi([
   "function totalToDistributor() view returns (uint256)",
   "function target() view returns (uint256)",
   "event BatchSettled(uint256 indexed nonce, bytes32 root, uint256 attested, uint256 credited, uint256 toReserve, uint256 toOperator)",
+  "event CouponPaid(uint256 indexed index, uint256 due, uint256 paid, uint256 shortfall)",
 ]);
 const trustAbi = parseAbi([
+  "function predecessor() view returns (address)",
+  "function pledgedTo(bytes32 ekHash) view returns (address)",
   "event EkVerified(bytes32 indexed ekHash, bytes modulus)",
   "event Challenged(uint256 indexed id, bytes32 indexed ekHash, bytes32 nameHash, bytes32 commit, address challenger, bytes credential)",
   "event Bound(uint256 indexed id, bytes32 indexed ekHash, bytes32 nameHash, bytes secret, bytes publicArea)",
@@ -91,6 +94,27 @@ export function realChainReader(d: RealChainDeps): ChainReader {
     return out;
   }
 
+  /** The bond this chip backed in the registry before this one, if this trust contract names one and the chip was pledged there. */
+  async function earlierBond(trust: string, ekHash: string): Promise<EarlierBond | null> {
+    const ZERO = "0x0000000000000000000000000000000000000000";
+    let registry: string;
+    try {
+      registry = await r<string>(trust, trustAbi, "predecessor");
+    } catch {
+      return null; // the first registry has no predecessor getter
+    }
+    if (!registry || registry.toLowerCase() === ZERO) return null;
+    const bond = await r<string>(registry, trustAbi, "pledgedTo", [ekHash]);
+    if (!bond || bond.toLowerCase() === ZERO) return null;
+    const names = ["couponsDone", "couponCount", "arrears", "totalCredited", "totalToDistributor"];
+    const [vals, paid] = await Promise.all([
+      Promise.all(names.map((n) => r<bigint>(bond, servicerAbi, n))),
+      logs(bond, servicerAbi, "CouponPaid"),
+    ]);
+    const [couponsDone, couponCount, arrears, totalCredited, totalToDistributor] = vals.map(String);
+    return { registry, bond, couponsDone, couponCount, arrears, totalCreditedTinybar: totalCredited, totalToDistributorTinybar: totalToDistributor, ...couponHistory(paid) };
+  }
+
   return {
     blockNumber: () => d.hedera.getBlockNumber(),
     async servicer(addr) {
@@ -139,7 +163,7 @@ export function realChainReader(d: RealChainDeps): ChainReader {
       const [ekVerified, challenged, bound, seedRevealed, pledged] = await Promise.all(
         ["EkVerified", "Challenged", "Bound", "SeedRevealed", "Pledged"].map((n) => logs(trust, trustAbi, n)),
       );
-      return chipFacts({ trust, ekHash, servicer }, { ekVerified, challenged, bound, seedRevealed, pledged });
+      return { ...chipFacts({ trust, ekHash, servicer }, { ekVerified, challenged, bound, seedRevealed, pledged }), earlierBond: await earlierBond(trust, ekHash) };
     },
   };
 }

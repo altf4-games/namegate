@@ -1,18 +1,107 @@
 [
- {"name":"addresses compared case-sensitively","old":"a.toLowerCase() === b.toLowerCase()","new":"a === b"},
- {"name":"events of any chip accepted","old":"const mine = (x: Ev) => same(x.ekHash, id.ekHash);","new":"const mine = (_x: Ev) => true;"},
- {"name":"chip always reads as verified","old":"ekVerified: Boolean(verified),","new":"ekVerified: true,"},
- {"name":"any pledge counts as this servicer's","old":"pledgedToThisServicer: pledges.some((p) => same(p.bond, id.servicer)),","new":"pledgedToThisServicer: pledges.length > 0,"},
- {"name":"bound event taken without matching the id","old":"e.bound.find((b) => b.id === c.id)","new":"e.bound[0]"},
- {"name":"seed event taken without matching the id","old":"e.seedRevealed.find((s) => s.id === c.id)","new":"e.seedRevealed[0]"},
- {"name":"audit always reports a match","old":"credentialAudit = ok ? \"matches\" : \"does not match\";","new":"credentialAudit = \"matches\";"},
- {"name":"unverified chip still audited","old":"if (!verified) credentialAudit","new":"if (false) credentialAudit"},
- {"name":"missing secret still audited","old":"else if (!bound) credentialAudit","new":"else if (false) credentialAudit"},
- {"name":"missing seed still audited","old":"else if (!seed) credentialAudit","new":"else if (false) credentialAudit"},
- {"name":"seed always reported revealed","old":"seedRevealed: Boolean(seed),","new":"seedRevealed: true,"},
- {"name":"unrevealed bound time reads as zero","old":"bound ? Number(bound.atS) : null","new":"bound ? Number(bound.atS) : 0"},
- {"name":"audit uses the wrong secret","old":"secret: bytes(bound.secret),","new":"secret: Buffer.alloc(32, 7),"},
- {"name":"audit ignores the key name","old":"name: nameOf(bytes(bound.publicArea)),","new":"name: nameOf(Buffer.alloc(0)),"},
- {"name":"a throw inside the audit escapes","old":"        ok = false;\n      }\n      credentialAudit","new":"        throw new Error(\"x\");\n      }\n      credentialAudit"},
- {"name":"pledge list drops the filter","old":"e.pledged.filter(mine)","new":"e.pledged"}
+ {
+  "name": "addresses compared case-sensitively",
+  "old": "a.toLowerCase() === b.toLowerCase()",
+  "new": "a === b"
+ },
+ {
+  "name": "events of any chip accepted",
+  "old": "const mine = (x: Ev) => same(x.ekHash, id.ekHash);",
+  "new": "const mine = (_x: Ev) => true;"
+ },
+ {
+  "name": "chip always reads as verified",
+  "old": "ekVerified: Boolean(verified),",
+  "new": "ekVerified: true,"
+ },
+ {
+  "name": "any pledge counts as this servicer's",
+  "old": "pledgedToThisServicer: pledges.some((p) => same(p.bond, id.servicer)),",
+  "new": "pledgedToThisServicer: pledges.length > 0,"
+ },
+ {
+  "name": "bound event taken without matching the id",
+  "old": "e.bound.find((b) => b.id === c.id)",
+  "new": "e.bound[0]"
+ },
+ {
+  "name": "seed event taken without matching the id",
+  "old": "e.seedRevealed.find((s) => s.id === c.id)",
+  "new": "e.seedRevealed[0]"
+ },
+ {
+  "name": "audit always reports a match",
+  "old": "credentialAudit = ok ? \"matches\" : \"does not match\";",
+  "new": "credentialAudit = \"matches\";"
+ },
+ {
+  "name": "unverified chip still audited",
+  "old": "if (!verified) credentialAudit",
+  "new": "if (false) credentialAudit"
+ },
+ {
+  "name": "missing secret still audited",
+  "old": "else if (!bound) credentialAudit",
+  "new": "else if (false) credentialAudit"
+ },
+ {
+  "name": "missing seed still audited",
+  "old": "else if (!seed) credentialAudit",
+  "new": "else if (false) credentialAudit"
+ },
+ {
+  "name": "seed always reported revealed",
+  "old": "seedRevealed: Boolean(seed),",
+  "new": "seedRevealed: true,"
+ },
+ {
+  "name": "unrevealed bound time reads as zero",
+  "old": "bound ? Number(bound.atS) : null",
+  "new": "bound ? Number(bound.atS) : 0"
+ },
+ {
+  "name": "audit uses the wrong secret",
+  "old": "secret: bytes(bound.secret),",
+  "new": "secret: Buffer.alloc(32, 7),"
+ },
+ {
+  "name": "audit ignores the key name",
+  "old": "name: nameOf(bytes(bound.publicArea)),",
+  "new": "name: nameOf(Buffer.alloc(0)),"
+ },
+ {
+  "name": "a throw inside the audit escapes",
+  "old": "        ok = false;\n      }\n      credentialAudit",
+  "new": "        throw new Error(\"x\");\n      }\n      credentialAudit"
+ },
+ {
+  "name": "pledge list drops the filter",
+  "old": "e.pledged.filter(mine)",
+  "new": "e.pledged"
+ },
+ {
+  "name": "short coupon counted as full",
+  "old": "if (BigInt(e.paid) >= BigInt(e.due)) full++;",
+  "new": "full++;"
+ },
+ {
+  "name": "exact coupon counted as short",
+  "old": "if (BigInt(e.paid) >= BigInt(e.due)) full++;",
+  "new": "if (BigInt(e.paid) > BigInt(e.due)) full++;"
+ },
+ {
+  "name": "full coupon counted as short",
+  "old": "if (BigInt(e.paid) >= BigInt(e.due)) full++;",
+  "new": "if (BigInt(e.paid) < BigInt(e.due)) full++;"
+ },
+ {
+  "name": "shorts never counted",
+  "old": "    else short++;\n",
+  "new": "    else short;\n"
+ },
+ {
+  "name": "earlier bond filled by chipFacts",
+  "old": "    earlierBond: null,\n",
+  "new": "    earlierBond: {} as never,\n"
+ }
 ]

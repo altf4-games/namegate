@@ -23,7 +23,7 @@ const chain: ChainReader = {
   tinybarPerUsd: async () => "400000000",
   batchEvents: async () => [{ nonce: "1", credited: "10" }],
   bidEvents: async () => [{ id: "0", owner: "0xAAA" }],
-  chip: async (servicer) => ({ trust: "0xTRUST", ekHash: "0xEK", ekVerified: true, ekVerifiedAtS: 100, pledges: [{ bond: servicer, atS: 140 }], pledgedToThisServicer: true, challenges: [], note: "n" }),
+  chip: async (servicer) => ({ trust: "0xTRUST", ekHash: "0xEK", ekVerified: true, ekVerifiedAtS: 100, pledges: [{ bond: servicer, atS: 140 }], pledgedToThisServicer: true, challenges: [], earlierBond: null, note: "n" }),
 };
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64");
