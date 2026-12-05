@@ -56,14 +56,20 @@ export function Shell({ current, children, status }: { current: string; children
   return (
     <div className="mx-auto flex min-h-screen max-w-[1500px] flex-col overflow-x-hidden px-5 pb-8 pt-4 md:px-10">
       <header className="mb-8 flex flex-col gap-3">
-        <a href={go("loop")} className="w-fit font-mono text-[18px] font-extrabold uppercase leading-none tracking-[0.2em] text-sand hover:text-saffron" aria-label="Box Bond: the whole loop">
-          Box Bond<span className="ml-3 font-text text-[13px] font-normal tracking-[0.3em] text-dust">the whole loop</span>
-        </a>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <a href={go("loop")} className="w-fit font-mono text-[18px] font-extrabold uppercase leading-none tracking-[0.2em] text-sand hover:text-saffron" aria-label="Box Bond: the whole loop">
+            Box Bond<span className="ml-3 font-text text-[13px] font-normal tracking-[0.3em] text-dust">the whole loop</span>
+          </a>
+          <a href="https://namegate.vercel.app/" target="_blank" rel="noopener" className="group flex items-center gap-2 font-mono text-[12px] uppercase tracking-[0.14em] text-dust hover:text-sand">
+            <span className="h-[8px] w-[8px] bg-saffron" aria-hidden />compliance layer: <b className="text-sand group-hover:text-saffron">NameGate ↗</b>
+          </a>
+        </div>
         <RouteLine current={current} status={status} />
       </header>
       <main className="flex-1">{children}</main>
       <footer className="mt-12 flex flex-wrap justify-between gap-3 border-t border-umber pt-4 font-mono text-[12px] text-dust">
         <a className="hover:text-sand" href="https://github.com/altf4-games/namegate/tree/agentic-markets" target="_blank" rel="noopener">source · branch agentic-markets ↗</a>
+        <a className="hover:text-sand" href="https://namegate.vercel.app/" target="_blank" rel="noopener">NameGate, the compliance layer underneath ↗</a>
         <span>read live from Hedera testnet and Sepolia (ENS) · times in IST</span>
       </footer>
     </div>
