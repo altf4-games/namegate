@@ -3,6 +3,7 @@
 // the price of lending to the box. Then the line leaves the right edge and comes back in on the left.
 import type { ReactNode } from "react";
 import { LedRow, TONE } from "./led";
+import { CONFIG } from "../lib/data";
 
 export const STATIONS = [
   { key: "box", label: "Box", ask: "Is it earning right now?", side: "borrower" },
@@ -60,9 +61,16 @@ export function Shell({ current, children, status }: { current: string; children
           <a href={go("loop")} className="w-fit font-mono text-[18px] font-extrabold uppercase leading-none tracking-[0.2em] text-sand hover:text-saffron" aria-label="Box Bond: the whole loop">
             Box Bond<span className="ml-3 font-text text-[13px] font-normal tracking-[0.3em] text-dust">the whole loop</span>
           </a>
-          <a href="https://namegate.vercel.app/" target="_blank" rel="noopener" className="group flex items-center gap-2 font-mono text-[12px] uppercase tracking-[0.14em] text-dust hover:text-sand">
-            <span className="h-[8px] w-[8px] bg-saffron" aria-hidden />compliance layer: <b className="text-sand group-hover:text-saffron">NameGate ↗</b>
-          </a>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-[12px] uppercase tracking-[0.14em] text-dust">
+            <span className="flex items-center gap-2" aria-label="which bond the pages show">
+              bond
+              <a href={`./${go(current)}`} aria-current={CONFIG.bond === "second" ? "true" : undefined} className={CONFIG.bond === "second" ? "font-bold text-sand" : "hover:text-sand"}>second · live</a>
+              <a href={`./?bond=first${go(current)}`} aria-current={CONFIG.bond === "first" ? "true" : undefined} className={CONFIG.bond === "first" ? "font-bold text-sand" : "hover:text-sand"}>first · matured</a>
+            </span>
+            <a href="https://namegate.vercel.app/" target="_blank" rel="noopener" className="group flex items-center gap-2 hover:text-sand">
+              <span className="h-[8px] w-[8px] bg-saffron" aria-hidden />compliance layer: <b className="text-sand group-hover:text-saffron">NameGate ↗</b>
+            </a>
+          </div>
         </div>
         <RouteLine current={current} status={status} />
       </header>

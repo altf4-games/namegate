@@ -57,3 +57,16 @@ export const MANDATE_INSTANCE_TESTNET = {
 
 /** ERC-8004 IdentityRegistry on Hedera testnet (a proxy; `getVersion()` read 2.0.0 on 2026-12-04). The ERC is a draft. */
 export const ERC8004_IDENTITY_REGISTRY_TESTNET = "0x8004A818BFB912233c491871b3d84c89A494BD9e" as const;
+
+/**
+ * The second bond, deployed 2026-12-05 once the first had matured: a new TpmTrust whose `predecessor` is the registry above (a chip
+ * moves on only when its earlier bond has paid every coupon with no arrears), a new servicer and fee vault, and the same chip
+ * pledged again, this time after a challenge posted by lendera. Coupons every 8 h, 14 in all.
+ */
+export const SECOND_BOND_TESTNET = {
+  trust: "0x5794703aa6004f23cf86ff89004b0d73bc16896d",
+  servicer: "0xc88400a0b4b93f885b5b679be10c7e0baed00dc4",
+  servicerAccount: "0.0.11740932",
+  vault: "0x40a3755abaf628aa6a024d830fa138074fc48082",
+  ledgerTopic: "0.0.11740991",
+} as const;

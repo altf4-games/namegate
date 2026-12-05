@@ -27,7 +27,7 @@ const EXPIRY_DAY = "2027-03-01";
 const EXPIRY = BigInt(Date.UTC(2027, 2, 1) / 1000);
 
 async function main() {
-  const state = JSON.parse(readFileSync(fileURLToPath(new URL("../auction-state.json", import.meta.url)), "utf8")) as { predictedAuction?: `0x${string}` };
+  const state = JSON.parse(readFileSync(fileURLToPath(new URL(process.env.AUCTION_STATE_FILE ?? "auction-state.json", new URL("../", import.meta.url))), "utf8")) as { predictedAuction?: `0x${string}` };
   if (!state.predictedAuction) throw new Error("run `npm run box:auction -- plan` first");
   const registry = need("ISSUER_USER_REGISTRY_ADDRESS");
   const resolver = need("ISSUER_RESOLVER_ADDRESS");

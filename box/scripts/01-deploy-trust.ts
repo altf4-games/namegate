@@ -2,6 +2,8 @@
 // Nuvoton TPM Root CA 2110 key as the trust anchor. The admin is the operator account (flagged: whoever holds
 // the admin key decides which roots count as genuine chips).
 //
+// Env: PREDECESSOR_TRUST (optional): the registry this one follows. A chip pledged there can be pledged here only once
+//      the bond it backs there has paid every coupon with no arrears. Without it the registry stands alone.
 // Run: npm run box:deploy-trust
 
 import { readFileSync } from "node:fs";
@@ -19,8 +21,9 @@ async function main() {
   const account = getIssuerAccount();
   const wallet = getWalletClient();
 
-  console.log(`Deploying TpmTrust as ${account.address} (admin)`);
-  const data = encodeDeployData({ abi: artifact.abi, bytecode: artifact.bytecode.object, args: [account.address] });
+  const predecessor = (process.env.PREDECESSOR_TRUST ?? "0x0000000000000000000000000000000000000000") as `0x${string}`;
+  console.log(`Deploying TpmTrust as ${account.address} (admin), predecessor ${predecessor}`);
+  const data = encodeDeployData({ abi: artifact.abi, bytecode: artifact.bytecode.object, args: [account.address, predecessor] });
   const deploy = await report("deploy TpmTrust", () => wallet.sendTransaction({ account, chain: undefined, data, gas: 4_000_000n }));
   if (deploy.status !== "success") throw new Error("deployment reverted");
   const receipt = await publicClient.getTransactionReceipt({ hash: deploy.hash });
@@ -38,7 +41,9 @@ async function main() {
   const key = keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "bytes32" }], [NUVOTON_ROOT_CA_2110.x, NUVOTON_ROOT_CA_2110.y]));
   const trusted = await publicClient.readContract({ address, abi: trustAbi, functionName: "trustedRoot", args: [key] });
   const admin = await publicClient.readContract({ address, abi: trustAbi, functionName: "admin" });
-  console.log(`\nread back: trustedRoot = ${trusted}, admin = ${admin}`);
+  const readPredecessor = await publicClient.readContract({ address, abi: trustAbi, functionName: "predecessor" });
+  console.log(`\nread back: trustedRoot = ${trusted}, admin = ${admin}, predecessor = ${readPredecessor}`);
+  if (readPredecessor.toLowerCase() !== predecessor.toLowerCase()) throw new Error("the predecessor on chain is not the one asked for");
   if (!trusted) throw new Error("the trust anchor is not set");
 }
 

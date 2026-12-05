@@ -164,3 +164,22 @@ test("the topic reader parses our JSON, skips anything else and leaves chunked m
   const r = await M.readTopic(async (url: string) => ({ ok: true, json: async () => ({ messages: msgs }), _u: url }));
   assert.deepEqual(r.map((x: any) => [x.consensusS, x.body?.type ?? null]), [[1796386000, "heartbeat"], [1796385000, null], [1796384000, null]]);
 });
+
+test("the live bond is the default; ?bond=first selects the matured one; anything else is the live one", () => {
+  assert.equal(M.bondKey(""), "second");
+  assert.equal(M.bondKey("?x=1"), "second");
+  assert.equal(M.bondKey("?bond=first"), "first");
+  assert.equal(M.bondKey("?a=1&bond=first"), "first");
+  assert.equal(M.bondKey("?bond=second"), "second");
+  assert.equal(M.bondKey("?bond=FIRST"), "second");
+  assert.equal(M.bondKey(undefined), "second");
+});
+
+test("each bond has its own servicer, trust, vault and ledger topic, and no two bonds share one", () => {
+  const { second, first } = M.BONDS;
+  for (const k of ["servicer", "trust", "vault", "topic"] as const) {
+    assert.ok(second[k] && first[k], k);
+    assert.notEqual(second[k].toLowerCase(), first[k].toLowerCase(), `the two bonds share a ${k}`);
+  }
+  assert.equal(M.CONFIG.servicer, second.servicer, "the config defaults to the live bond");
+});

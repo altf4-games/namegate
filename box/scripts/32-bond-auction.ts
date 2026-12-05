@@ -33,7 +33,8 @@ import { AccountId, Hbar, TransferTransaction } from "@hashgraph/sdk";
 import { hederaClient } from "../service/hcsHedera.js";
 import { auctionAbi, factoryAbi, hookAbi, decodeAuctionRevert, evenSteps, CCA_FACTORY_TESTNET, Q96, exitPlan } from "../src/auction.js";
 
-const STATE = fileURLToPath(new URL("../auction-state.json", import.meta.url));
+// AUCTION_STATE_FILE lets a second auction keep its own state beside the first (a path, relative to box/ or absolute).
+const STATE = process.env.AUCTION_STATE_FILE ? fileURLToPath(new URL(process.env.AUCTION_STATE_FILE, new URL("../", import.meta.url))) : fileURLToPath(new URL("../auction-state.json", import.meta.url));
 const need = (n: string) => {
   const v = process.env[n];
   if (!v) throw new Error(`Missing ${n}`);

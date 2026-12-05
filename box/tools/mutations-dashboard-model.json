@@ -78,5 +78,30 @@
   "name": "IST offset wrong in istStamp",
   "old": "const ist = new Date((unixS + 19_800) * 1000);\n  const day",
   "new": "const ist = new Date((unixS + 18_000) * 1000);\n  const day"
+ },
+ {
+  "name": "bond selector ignores the query",
+  "old": "export const bondKey = (search) => (new URLSearchParams(search ?? \"\").get(\"bond\") === \"first\" ? \"first\" : \"second\");",
+  "new": "export const bondKey = (search) => \"second\";"
+ },
+ {
+  "name": "bond selector always first",
+  "old": "get(\"bond\") === \"first\" ? \"first\" : \"second\");",
+  "new": "get(\"bond\") === \"first\" ? \"first\" : \"first\");"
+ },
+ {
+  "name": "bond selector matches any value",
+  "old": "get(\"bond\") === \"first\" ? \"first\" : \"second\");",
+  "new": "get(\"bond\") ? \"first\" : \"second\");"
+ },
+ {
+  "name": "config defaults to the matured bond",
+  "old": "...BONDS[bondKey(globalThis.location?.search)],",
+  "new": "...BONDS.first,"
+ },
+ {
+  "name": "live bond reuses the first bond's vault",
+  "old": "vault: \"0x40a3755abaf628aa6a024d830fa138074fc48082\",",
+  "new": "vault: \"0xf582414b85430cc37d14ee4c07c81bc9afb4c597\","
  }
 ]

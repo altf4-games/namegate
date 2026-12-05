@@ -39,7 +39,7 @@ async function main() {
     if (verified === 0n) throw new Error("this registry has not verified the chip's certificate yet (npm run box:verify-ek)");
 
     const source = (process.env.RECEIPT_AREA_FROM ?? BOX_INSTANCE_TESTNET.trust) as `0x${string}`;
-    const area = receiptAreaFromBound((await readEvents(source, "Bound", ekHash)) as unknown as BoundEvent[], ekHash);
+    const area = receiptAreaFromBound((await readEvents(source, "Bound")) as unknown as BoundEvent[], ekHash);
     console.log(`receipt key public area (${area.length} bytes) read from the Bound event of ${source}, not from the box`);
 
     const posted = await postChallenge({ address, client, account, ekHash, receiptPublicArea: area });

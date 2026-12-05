@@ -3,16 +3,32 @@
 // price the box quotes right now. A box that is down cannot report that it is down, so its status comes from its HCS topic.
 import { SELECTORS } from "./selectors.js";
 
+/** The two bonds the box has serviced, same chip. `second` is the live one; `first` ran its four coupons and matured. */
+export const BONDS = {
+  second: {
+    servicer: "0xc88400a0b4b93f885b5b679be10c7e0baed00dc4",
+    trust: "0x5794703aa6004f23cf86ff89004b0d73bc16896d",
+    topic: "0.0.11740991",
+    vault: "0x40a3755abaf628aa6a024d830fa138074fc48082",
+  },
+  first: {
+    servicer: "0x1349632fef7db1070061e5d76c3d2bcff52ecef6",
+    trust: "0x52fac6f5cff99321e62156c7242dee60f1e90297",
+    topic: "0.0.11724077",
+    vault: "0xf582414b85430cc37d14ee4c07c81bc9afb4c597",
+  },
+};
+
+/** Which bond a page shows: `?bond=first` selects the matured one, anything else the live one. */
+export const bondKey = (search) => (new URLSearchParams(search ?? "").get("bond") === "first" ? "first" : "second");
+
 export const CONFIG = {
   mirror: "https://testnet.mirrornode.hedera.com",
-  servicer: "0x1349632fef7db1070061e5d76c3d2bcff52ecef6",
-  trust: "0x52fac6f5cff99321e62156c7242dee60f1e90297",
+  ...BONDS[bondKey(globalThis.location?.search)],
+  bond: bondKey(globalThis.location?.search),
   ekHash: "0xa5e8aca1ee5dff1a0b1a0d482e68588fe92a8bc9b5a053c1db4ff26062ab97b9",
-  topic: "0.0.11724077",
   /** The box's own account: it submits the chip-signed batches and posts to HCS. */
   boxAccount: "0.0.11718414",
-  /** The fee vault of the live coupon chain. */
-  vault: "0xf582414b85430cc37d14ee4c07c81bc9afb4c597",
   box: "https://dane-profound-arguably.ngrok-free.app",
   agents: [{ name: "box", id: 251 }, { name: "lendera", id: 250 }, { name: "lenderb", id: 249 }],
   registry: "0x8004A818BFB912233c491871b3d84c89A494BD9e",
