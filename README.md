@@ -1,12 +1,28 @@
-# NameGate
+# Box Bond
 
-**ENS names as the compliance layer for a tokenized bond.**
+**A Dell OptiPlex under my desk sells AI inference for HBAR, pays a bond from what it earns, and proves with its TPM chip which machine is paying. Lender agents read its books and bid for the bond in Uniswap's Continuous Clearing Auction on Hedera. Each agent's human sets its limits on an ENS name, and Uniswap's own validation hook enforces them on chain.**
 
-An investor holds an ENS subname (`investora.namegate.eth`) on ENSv2/Sepolia. Their KYC status, jurisdiction, accreditation expiry and lock-up live on that name. A tokenized bond on Hedera, issued with Asset Tokenization Studio, reads that state before it will move a token or pay a coupon.
+- Live dashboard: [box-bond.vercel.app](https://box-bond.vercel.app). It reads Hedera testnet, Sepolia and the box itself in the browser, with no backend of mine in between.
+- The box: [dane-profound-arguably.ngrok-free.app/info](https://dane-profound-arguably.ngrok-free.app/info), the real machine answering through a tunnel.
+- The compliance layer underneath: [NameGate](https://namegate.vercel.app), my ETHOnline 2026 project ([its README](docs/NAMEGATE-V1.md)).
+- Everything new since ETHOnline: [`pre-agentic-markets...agentic-markets`](https://github.com/altf4-games/namegate/compare/pre-agentic-markets...agentic-markets), 110 commits. What existed before and what is new: [docs/PRIOR-WORK.md](docs/PRIOR-WORK.md).
 
-The investor owns the name. The issuer owns exactly one key on it. Neither can impersonate the other.
+Built for ETHGlobal Agentic Markets (3 to 6 Dec 2026) as a Continuity entry. It runs on testnets only.
 
-**Live app:** [namegate.vercel.app](https://namegate.vercel.app/). It reads straight from Sepolia and Hedera testnet, no backend cache. Built for [ETHOnline 2026](https://ethglobal.com/events/ethonline2026) (4-13 Sept 2026).
+---
+
+## Where this comes from
+
+NameGate v1 built the investor side of a compliant bond on Hedera: who may hold it (enforced from ENS names over CCIP) and a distributor that pays coupons. It never said where the coupon money comes from or who the borrower is. `CouponDistributor` paid out of a balance the issuer topped up by hand.
+
+Box Bond adds the borrower side:
+
+1. a machine that earns the coupon money by selling compute over x402,
+2. a chip that proves which machine signed the revenue, and keeps one machine from being pledged to two bonds,
+3. a contract that pays coupons from that revenue on a schedule it sets itself (HIP-1215), with no keeper,
+4. a market that sets the interest rate (Uniswap CCA), where lender agents bid for KYC'd humans whose limits live on ENS.
+
+NameGate's compliance mirror still decides who may hold the bond. The agents, the auction contracts and the seller are all authorised from their own ENS names under `namegate.eth`.
 
 ---
 
@@ -14,175 +30,247 @@ The investor owns the name. The issuer owns exactly one key on it. Neither can i
 
 ```mermaid
 flowchart LR
+    subgraph Box["Dell OptiPlex 7040 (the borrower)"]
+        LLM["Qwen2.5 1.5B on llama.cpp"]
+        X["x402 seller<br/>HBAR via Blocky402"]
+        TPM["Nuvoton TPM 2.0<br/>receipt key, non-exportable"]
+        LLM --> X
+        X -->|"receipt per paid call"| TPM
+    end
+    subgraph Hedera["Hedera testnet"]
+        T["TpmTrust<br/>EK cert, credential activation,<br/>one pledge per chip"]
+        S["BondServicer<br/>reserve first, then operator"]
+        V["FeeVault<br/>pays the scheduler"]
+        HSS["Schedule Service 0x16b<br/>HIP-1215"]
+        D["NameGate CouponDistributor"]
+        CCA["Uniswap CCA<br/>(unmodified)"]
+        H["RevenueBackedHook<br/>mandate caps + revenue limit"]
+        M["MandateMirror"]
+        HCS["HCS topics<br/>ledger, agent decisions"]
+    end
     subgraph Sepolia["Ethereum Sepolia (ENSv2)"]
-        R["Permissioned Resolver\ninvestora.namegate.eth\ncompliance.kyc / .jurisdiction /\n.accreditation-expiry / .lockup-until"]
-        B["Beacon contract\n(permissionless)"]
-        R -->|"text() read,\non-chain"| B
+        ENS["lendera.namegate.eth<br/>mandate.max-price<br/>mandate.max-exposure"]
+        MB["MandateBeacon"]
     end
-    B -->|"CCIP send"| M
-    subgraph Hedera["Hedera Testnet"]
-        M["Mirror receiver\n(external control list)"]
-        Bond["ATS Bond"]
-        CD["CouponDistributor"]
-        M -->|isAuthorized| Bond
-        M -->|isAuthorized| CD
-        Bond -->|"canTransfer /\ncanTransferFrom"| Transfer["transfer / issue"]
-        CD -->|"getCouponAmountFor,\nthen pays"| Payout["coupon payout"]
-    end
+    TPM -->|"settleBatch: RSA sig checked"| T
+    T --> S
+    X -->|"payTo = servicer"| S
+    S <-->|"payCoupon(seq), scheduled by the contract"| HSS
+    V -. pays each tick .-> HSS
+    S -->|coupon| D
+    ENS --> MB -->|CCIP| M --> H
+    S -->|totalCredited| H
+    CCA -->|"validate() on every bid"| H
+    A["Lender agents<br/>(facts in code, decision by a model)"] -->|"facts, decision, outcome"| HCS
+    A -->|submitBid| CCA
 ```
 
-**There is no trusted relayer.** The beacon calls `resolver.text(...)` on-chain in the same transaction that emits the CCIP message, and `publish()` is permissionless: anyone can trigger it. The relayer role collapses from "oracle" to "whoever pays the gas."
+**The box sells inference.** `POST /v1/complete` answers 402 with an x402 `exact` quote in HBAR, priced at 0.05 US cents through Hedera's exchange-rate system contract (`0x168`). The `payTo` is the bond servicer's own account, so the money never touches the operator. Every paid call becomes a receipt in an append-only ledger and a message on an HCS topic.
 
-Only the KYC provider can write `compliance.kyc` (`authorizeTextRoles`, scoped to that one key), and the investor cannot repoint the resolver to forge their own status (`ROLE_SET_RESOLVER` withheld). The issuer's own write access is per-name, not global: three investors get full access, one has its `compliance.kyc` key permanently locked against the issuer to prove the lock actually holds (see [Tests](#tests-and-what-they-caught) below).
+**The chip signs the revenue.** Every 60 s the box batches new receipts into a Merkle root, the TPM signs it with an RSA-2048 key that cannot leave the chip, and `BondServicer.settleBatch` checks the signature through `TpmTrust` (OpenZeppelin RSA over modexp). Only revenue in a signed batch is credited. The reserve for the next coupon fills first, and only the excess is owed to the operator.
 
----
+**The contract pays its own coupons.** `BondServicer` schedules a call to itself through the Schedule Service (HIP-1215 `scheduleCallWithPayer`). Each tick pays the coupon into NameGate's distributor and schedules the next one. A tick never reverts on a short reserve, because a reverting scheduled call ends the chain for good: it pays what it has, records arrears and switches to a cash sweep (all revenue to the lenders) until they are cleared. A separate `FeeVault` pays the scheduling fees, so the servicer's balance only ever moves by money its books know about.
 
-## Why ENS
+**A market sets the rate.** The bond is sold in Uniswap's Continuous Clearing Auction, deployed unmodified on Hedera with native HBAR. Lender agents bid. Every bid passes through my validation hook, which refuses it if it breaks the agent's mandate (max price, max total exposure) or if the auction's total commitments would exceed a multiple of the revenue the chip has signed.
 
-Compliance data living outside the token is not new. [ERC-3643](https://eips.ethereum.org/EIPS/eip-3643) is Final, ONCHAINID already does expiring revocable claims, and Hedera integrated ERC-3643 into ATS in November 2025. NameGate doesn't compete with that stack. It plugs into it, shipping as an `IExternalControlList` provider inside ATS's own extension point.
+**Humans set the limits on ENS.** Each agent has a subname (`lendera.namegate.eth`) owned by the agent's address. Only its human can write `mandate.max-price` and `mandate.max-exposure` (ENSv2 Enhanced Access Control; the issuer's write is refused with `EACUnauthorizedAccountRoles`). `MandateBeacon` reads those records on chain and sends them over CCIP to `MandateMirror` on Hedera, which the hook reads.
 
-What changes is the identity substrate. `investora.namegate.eth` is a human-readable, user-held, hierarchically-delegated name instead of an opaque identity contract address: legible to a compliance officer, and its permission structure inspectable by anyone.
-
-The honest gap is against Hedera's native KYC, which is a single per-account bit. No jurisdiction, no expiry, no issuer attribution, set irreversibly at token creation.
+**The agents decide in public.** Each lender agent runs on a timer. Code gathers raw facts and nothing else: the box's signed batches, every payer's funding history from the mirror node, the chip's trust record, the auction state and the agent's mandate. A model gets the facts and returns trust judgements per payer, a max price and a size, or an abstention. Facts, prompt hash, model id and decision reach HCS consensus before the bid is sent; the outcome follows. Anyone can replay a cycle from the mirror node with `npm run box:verify -- a`, and the dashboard re-runs the same checks in the browser.
 
 ---
 
-## ENSv2 features used
+## What is verified, and how
 
-Compliance properties are ENSv2 primitives, not strings parsed out of records:
+Every claim below comes from a real execution on testnet, read back from chain state or the mirror node. I sort them three ways: **Verified** (run live, read back), **Read from source** (true by the code, not separately exercised live), **Open** (not done or not proven).
 
-| Compliance property                                | ENSv2 mechanism                                                                                                     |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Only the KYC provider may set KYC status           | `authorizeTextRoles`, Enhanced Access Control scoped to one key                                                     |
-| Accreditation expires                              | Subname expiry, the name itself expires                                                                             |
-| Investor cannot forge their own status             | `ROLE_SET_RESOLVER` withheld; subname points at the issuer's Permissioned Resolver                                  |
-| Investor cannot sell their allocation              | Non-transferable subname                                                                                            |
-| Issuer namespace                                   | Own `UserRegistry` subregistry under `namegate.eth`                                                                 |
-| Issuer can be locked out of one field, on one name | `authorizeTextRoles` revoke + `revokeRootRoles` off the global write role, backfilled with explicit per-name grants |
-
----
-
-## Why Hedera
-
-Hedera already has native KYC and, since November 2025, ATS's own ERC-3643 integration. NameGate doesn't replace either. What Hedera adds beyond the token itself is native scheduling: the Schedule Service lets a coupon payout be created once and settle at expiry with no bot, no keeper network, and no separate automation subscription watching for it.
-
-The honest gap: this same compliance layer could run on any EVM chain ATS supports. The one piece that's genuinely load-bearing for Hedera specifically is the Schedule Service integration, not the token standard itself.
-
----
-
-## Hedera features used
-
-| Feature                               | How it's used                                                                                                                                 |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Asset Tokenization Studio             | The bond itself: an ERC-3643 / ERC-1400 security token issued through ATS, not a custom token contract                                        |
-| External Control List extension point | `Mirror` plugs into it as a live, permissionless receiver of ENS state, not a fork of the bond                                                |
-| Schedule Service                      | `ScheduleCreateTransaction` with `waitForExpiry` wraps `distribute()`, so a coupon settles on its own                                         |
-| Tinybar-native accounting             | `CouponDistributor` pays real HBAR, calibrated to Hedera's own 8-decimal tinybar rather than the 18-decimal weibar the JSON-RPC relay reports |
-
----
-
-## Why Privy
-
-Investors going through KYC-gated onboarding shouldn't also have to manage a seed phrase, and the issuer's automation shouldn't be trusted to call anything beyond two fixed contracts. Privy covers both: embedded wallets for investors logging in through the app, and a server-controlled organization wallet on the issuer side, restricted by policy to two allow-listed destinations.
-
-The honest gap: this demo never touches Privy's cross-chain wallet abstraction, since it only ever needs to act on Sepolia and Hedera testnet. What's actually load-bearing here is the policy engine and the key quorum, not multi-chain routing.
+| Claim | Status | Evidence |
+|---|---|---|
+| The EK certificate is checked on chain against Nuvoton's root (P-256) | Verified | `TpmTrust.verifyEk`, 648,327 gas; a software cert reverts `BadCertSignature` / `UntrustedRoot` |
+| A real copied EK cert does not let a software key in | Verified (the software-TPM run was off chain) | credential activation: the challenge is encrypted to the EK from the verified cert and bound to the receipt key's TPM name; a libtpms software TPM could not activate it, the real chip could |
+| The receipt key cannot leave the chip | Verified | the contract recomputes the TPM name from the public area and requires `fixedTPM`, `fixedParent`, `sensitiveDataOrigin`, `sign`; a key with forged attributes cannot bind or pledge |
+| One chip, one bond, however many keys it mints | Verified | pledges are keyed by EK hash; a second pledge and a second key from the same chip revert `AlreadyPledged` |
+| The challenge is publicly auditable | Verified | the challenger reveals its seed after the secret is public; the dashboard rebuilds the posted credential byte for byte from chain data and reads "matches" |
+| Only chip-signed revenue is credited | Verified | `settleBatch` checks the RSA signature; unattested cash stays in `unaccounted()` |
+| Coupons pay on their own schedule | Verified | 4 coupons of 1.0 HBAR, 30 min apart, started 17:51 IST on 4 Dec: ticks 1 and 2 paid in full on the scheduled second, tick 3 missed on purpose (paid 0, arrears 1.0 HBAR, sweep on, chain kept going), tick 4 paid 0.934 of 2.0 due; `settleArrears()` then cleared the rest. 4.0 HBAR reached the distributor in all |
+| A stalled chain can be restarted, and a stale tick cannot pay twice | Verified | a vault with 2 HBAR made the tick fail `INSUFFICIENT_PAYER_BALANCE`; `kick()` after 120 s replaced the chain; ticks carry a sequence number |
+| The scheduler's fees never touch the servicer's balance | Verified | servicer balance unchanged through every tick; the vault fell by exactly the fees |
+| NameGate's distributor paid a real compliant holder from servicer money | Verified | coupon 8, 41,095,890 tinybar to investor A (pooled balance, so the specific tinybars are not traceable) |
+| The hook refuses a bid over the human's price cap | Verified | `PriceAboveMandate`, tx `0xdb75c9ba…d5543` |
+| The hook refuses a bid over the human's exposure cap | Verified | `ExposureAboveMandate(350000000, 300000000)`, tx `0x71db932a…44396` |
+| The hook refuses bids the chip's revenue cannot back | Verified | `AboveRevenueLimit(578259908, 558259908)`, tx `0xc1987e30…aabab8`; after 24 more paid calls the limit rose from 5.5826 to 5.8357 HBAR and a bid of the same size was accepted (tx `0xd12a75c1…bc18a`; at a higher price, because the clearing price had moved, so the two bids are not identical) |
+| The issuer cannot write a mandate | Verified, with a limit | the issuer's write reverts `EACUnauthorizedAccountRoles`; but the issuer still holds the resolver's admin roles and could re-grant itself the key. I ran that: it works, and it is a visible on-chain action |
+| A lowered cap takes about 19 minutes to bind | Verified | CCIP delivery measured at 1,153 s and 1,157 s; a bid at the old cap 40 s after the change was accepted, the same bid after delivery was refused |
+| A bidder revoked between bid and claim cannot claim until re-authorised | Verified | `ERC20TransferFailed`, tokens stay in the auction; claim works after re-authorisation |
+| Agents decide from facts, not rules in code | Verified | no thresholds in the facts code (a lint test enforces it); facts and decision on HCS before the bid; `box:verify` replays 8 checks per cycle and all logged cycles pass |
+| The agents discount revenue from wallets I funded | Open, partly | the funding facts reach the model and mostly shape its answer (lenderb abstains and names the issuer-linked payers), but the model is a weak judge: it mislabelled payers and bid at its cap whatever it concluded |
+| A model's own over-cap ask refused by the hook | Open | I tried with the mandate hidden from the model; no model asked above its cap. The hook's refusals above are from scripted bids |
+| The box earns from anyone but me | Open | every payer so far is me or a wallet I funded |
+| The revenue is real demand | Open | the TPM proves which chip signed, not who paid or why (see below) |
+| Which software ran on the box | Open | needs a PCR quote; not built |
+| The chip sits in this OptiPlex | Open | the chain proves a Nuvoton chip with this EK; not which case it is in |
+| Hook only runs on `submitBid` | Read from source | exit, claim and sweep never call it (`ContinuousClearingAuction.sol:359`) |
 
 ---
 
-## Privy features used
+## Measured on testnet
 
-| Feature             | How it's used                                                                                                                                                                                                             |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Organization wallet | A server-controlled Privy wallet on the issuer side                                                                                                                                                                       |
-| Wallet policy       | Restricts that wallet to `eth_sendTransaction` against only the beacon and distributor addresses; confirmed live by a rejected `policy_violation` on a disallowed destination, not just by reading the policy config back |
-| Key quorum          | A 2-of-3 P-256 threshold gate in front of the organization wallet                                                                                                                                                         |
-| Embedded wallets    | Investors connect through Privy login with no seed phrase                                                                                                                                                                 |
-
----
-
-## Live on testnet
-
-All addresses below are read live by the app and by the test suite. None of it is a mock.
-
-| Contract                        | Chain          | Address                                                                                                 |
-| ------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------- |
-| Issuer Permissioned Resolver    | Sepolia        | [`0x980ea4...17251`](https://sepolia.etherscan.io/address/0x980ea45e726bfdcb3ca242d767e7ba0acd817251)   |
-| Issuer UserRegistry             | Sepolia        | [`0xbb8e69...840cc`](https://sepolia.etherscan.io/address/0xbb8e69d0d42300843cb75e224ee60b7fa4e840cc)   |
-| Beacon (permissionless relayer) | Sepolia        | [`0x8eac05...594d63`](https://sepolia.etherscan.io/address/0x8eac059e7d80f5635094f5c3313e4361d2594d63)  |
-| ATS Bond                        | Hedera testnet | [`0xA63036...5e9446`](https://hashscan.io/testnet/contract/0xA63036a8D19b2Cb75D0358e4970cA807585e9446)  |
-| Mirror (external control list)  | Hedera testnet | [`0x0c6d0b...4e201c4`](https://hashscan.io/testnet/contract/0x0c6d0baefea27abac132900cf6ce93db44e201c4) |
-| CouponDistributor               | Hedera testnet | [`0xb4df64...39df39`](https://hashscan.io/testnet/contract/0xb4df646f3078e8f10a043e032cbe04cfa839df39)  |
-| IssuerPauseSwitch               | Hedera testnet | [`0xda8b16...16cca`](https://hashscan.io/testnet/contract/0xda8b1699364b733852035ff7a3e691db03316cca)   |
-| HbarUsdPriceReader (Chainlink)  | Hedera testnet | [`0xb87adc...ae66bf5`](https://hashscan.io/testnet/contract/0xb87adc191b26bc82e4af562eb019faef5ae66bf5) |
-
-Every contract is verified: the beacon on Etherscan, everything on Hedera via Sourcify. ENSv2 itself was under Immunefi audit through 2026-09-14.
+| What | Number |
+|---|---|
+| EK certificate verified on chain (P-256 via `P256.verifySolidity`) | 648,327 gas (990-byte certificate) |
+| Receipt-key binding (reveal) | 252,675 gas |
+| Pledge | 98,884 gas |
+| Signed batch settled (RSA-2048 via modexp) | about 85,000 gas in `TpmTrust`; 110,353 to 161,653 in `BondServicer.settleBatch` |
+| TPM time per signature | 1.3 s (persistent primary); activate credential about 2.5 s |
+| Paid call to reserve credit | 15 s and 66 s (two samples; set by the 60 s batch interval) |
+| Cost of one rescheduling coupon tick | about 2.5 to 2.7 HBAR, paid by the vault |
+| CCIP, ENS mandate to Hedera mirror | 1,153 s and 1,157 s |
+| CCA bid on Hedera | 383,621 gas without a hook; 346,308 to 431,773 with the mandate hook |
+| Bid refused by the hook | 168,166 to 206,591 gas |
+| CCA factory deploy / auction create | 5,239,881 / about 3,854,000 gas |
+| Paid calls served by the box | 616 receipts by 21:00 IST on 4 Dec |
+| Coupons paid | 4 of 4, two of them on time and in full |
 
 ---
 
-## Beyond reading the ENS record
+## What the TPM proves, and what it does not
 
-ATS's bond has no payout facet at all. `setCoupon` / `getCouponFor` / `getCouponAmountFor` handle declaration and entitlement calculation, never settlement. Everything below fills a real gap found by running the actual system, not a feature planned in advance:
+The chip proves that each revenue batch was signed by one specific Nuvoton TPM, the one whose endorsement certificate chains to Nuvoton's root, and that the signing key cannot be copied out of it. It also stops one machine from backing two bonds.
 
-- `CouponDistributor` is a ~60-line contract that actually pays a coupon, gated by the same control list the bond checks for transfers.
-- Hedera Schedule Service integration wraps `distribute()` in a `ScheduleCreateTransaction` with `waitForExpiry`, so a coupon settles on its own with no one calling it by hand. It runs from a Vercel serverless function, since scheduling needs Hedera's native gRPC SDK, which can't run in a browser.
-- `IssuerPauseSwitch` is an external pause registered through ATS's own control-list extension point, not a fork of the bond.
-- `HbarUsdPriceReader` reads a Chainlink HBAR/USD feed so a payout shows a dollar value, not just a tinybar count.
-- Issuer self-revocation: the issuer started with a single global write role (`ROOT_RESOURCE` in Enhanced Access Control), which meant no per-name lock could ever actually hold. It's now migrated to per-name grants with the global role revoked, and a regression test proves one investor's KYC field is genuinely unwritable by the issuer, not just supposed to be.
+It does not prove the payers are real. The box signs whatever its own software receives, so if I pay my own box from wallets I funded, the chip attests that too. I did exactly that on purpose: a 27-payment wash burst from wallets funded by my issuer account, by an intermediary I funded, and by an unrelated account. The chip signed all of it.
+
+The defence is the lenders. Each agent reads every payer's funding history from the mirror node (who funded the account, who funded the funder, transfers back toward the borrower) and the model weighs it. Today that defence is weak: the model often marks payers correctly but does not always act on it. The facts are on HCS, so anyone can check what the agent saw against what it did. Wallets funded off chain, for example through an exchange, would show no link at all.
+
+---
+
+## Uniswap: the Continuous Clearing Auction on Hedera
+
+Uniswap is not deployed on Hedera. I deployed the CCA factory myself and ran every auction through it.
+
+- **Unmodified source.** The factory at [`0x0fcbbe9a…cfcede`](https://hashscan.io/testnet/contract/0x0fcbbe9a054c87c571664db26e488f3f78cfcede) is Uniswap's code, built from master `ce78b4d` on 3 Dec. Its `src/` is identical to the audited v2.0.0 tag (`e3d43166`, pinned here as the submodule `lib/continuous-clearing-auction`), but the dependencies differ: building the pinned tag gives a 24,124-byte factory against 24,214 on chain. It is verified on Sourcify (creation and runtime), which is what HashScan reads, so anyone can check the bytecode against the source. The standing auction [`0x901f4748…65a212`](https://hashscan.io/testnet/contract/0x901f4748815dd5ea1efa824b31a2ba4e5c65a212) is verified too (runtime; the factory created it).
+- **Where the guardrail lives.** The CCA calls the hook on every bid at `ContinuousClearingAuction.sol:359` (`VALIDATION_HOOK.handleValidate`, which calls `validate` in `ValidationHookLib.sol:24` and reverts the bid if the hook reverts). My hook gets the bid's max price and amount there and enforces:
+  - the agent's price cap: [`RevenueBackedHook.sol:118`](box/contracts/RevenueBackedHook.sol#L118),
+  - the agent's total exposure cap: [`:121`](box/contracts/RevenueBackedHook.sol#L121),
+  - the revenue limit, everything committed in the auction against `revenueMultipleBps / 10,000 × BondServicer.totalCredited()`: [`:125`](box/contracts/RevenueBackedHook.sol#L125), read live at each bid,
+  - only the bound auction may call it: [`:110`](box/contracts/RevenueBackedHook.sol#L110).
+  The earlier hook without the revenue limit is [`MandateValidationHook.sol:94`](box/contracts/MandateValidationHook.sol#L94).
+- **Why the CCA and not a fixed rate.** Without the auction the issuer picks the rate and the agents only say yes or no. With it, each agent's max price is its own judgement of the box's books, and the uniform clearing price is the market's. Bids spread over blocks, so there is no gas race for agents to lose. In my auctions of the real bond the clearing price ended between 1.738× and 3× floor.
+- **Prior art.** Captable (ETHOnline 2026) deployed the CCA unmodified on Hedera with a compliance hook first. What I add is a hook whose limits come from a human's ENS record and from chip-signed revenue.
+- **What is missing.** No v4 pool after the auction, because Uniswap v4 is not on Hedera; the liquidity-launch half of the CCA is absent. Uniswap's protocol fee controller is not on Hedera either; my auctions charge no protocol fee.
+- **Eligibility.** That a self-deployed CCA on Hedera counts for "Build with Uniswap" is my reading; I have not seen a Uniswap ruling on it.
+
+The full porting report, with the decimal mismatch, gas numbers and everything that tripped me, is in [FEEDBACK.md](FEEDBACK.md).
+
+---
+
+## Hedera services used
+
+None of these were in NameGate v1, except the Schedule Service through the SDK (v1 scheduled a transaction from a server; here the contract schedules itself).
+
+| Service | How |
+|---|---|
+| HIP-1215 contract-scheduled calls (`0x16b`) | `BondServicer` schedules each coupon tick with `scheduleCallWithPayer`; `FeeVault` signs with `authorizeSchedule` inside the same call and from inside each tick |
+| x402 `exact` on Hedera (Blocky402 facilitator) | the box sells inference for HBAR; the treasury buys inference from another seller (Rhizo) in testnet USDC; the lender agents pay for their model calls the same way |
+| HCS | the box's revenue/cost ledger and heartbeat (topic `0.0.11724077`); one decision topic per lender agent |
+| Exchange-rate system contract (`0x168`) | prices a call in US cents |
+| Mirror node REST | underwriting facts, bid simulation from the dashboard (`contracts/call`), presence ("offline since"), replay of agent decisions |
+| HTS | testnet USDC for paid inputs |
+| ERC-8004 IdentityRegistry | the box (id 251) and both lenders (250, 249) registered, with cards stored on chain |
+
+---
+
+## Contracts
+
+All mine are verified on Sourcify, the source HashScan reads. The dashboard shows each badge live.
+
+| Contract | Chain | Address |
+|---|---|---|
+| TpmTrust | Hedera testnet | [`0x52fac6f5cff99321e62156c7242dee60f1e90297`](https://hashscan.io/testnet/contract/0x52fac6f5cff99321e62156c7242dee60f1e90297) |
+| BondServicer | Hedera testnet | [`0x1349632fef7db1070061e5d76c3d2bcff52ecef6`](https://hashscan.io/testnet/contract/0x1349632fef7db1070061e5d76c3d2bcff52ecef6) |
+| FeeVault | Hedera testnet | [`0xf582414b85430cc37d14ee4c07c81bc9afb4c597`](https://hashscan.io/testnet/contract/0xf582414b85430cc37d14ee4c07c81bc9afb4c597) |
+| RevenueBackedHook | Hedera testnet | [`0xecdf594c84548e3056d393b3ae035568715f99c5`](https://hashscan.io/testnet/contract/0xecdf594c84548e3056d393b3ae035568715f99c5) |
+| MandateValidationHook | Hedera testnet | [`0xbb1ffd58d4c4a464757e93084cf31ad0238e30f3`](https://hashscan.io/testnet/contract/0xbb1ffd58d4c4a464757e93084cf31ad0238e30f3) |
+| MandateMirror | Hedera testnet | [`0x8c7040cf43dc54f99885014bed3dc6e792adea4a`](https://hashscan.io/testnet/contract/0x8c7040cf43dc54f99885014bed3dc6e792adea4a) |
+| MandateBeacon | Sepolia | [`0x89bcc0c96ddbde895f5368022cf79bd5767eac89`](https://sepolia.etherscan.io/address/0x89bcc0c96ddbde895f5368022cf79bd5767eac89) |
+| CCA factory (Uniswap's code) | Hedera testnet | [`0x0fcbbe9a054c87c571664db26e488f3f78cfcede`](https://hashscan.io/testnet/contract/0x0fcbbe9a054c87c571664db26e488f3f78cfcede) |
+| Standing auction (open past judging) | Hedera testnet | [`0x901f4748815dd5ea1efa824b31a2ba4e5c65a212`](https://hashscan.io/testnet/contract/0x901f4748815dd5ea1efa824b31a2ba4e5c65a212) |
+
+From NameGate v1, still in use: the compliance beacon on Sepolia [`0x8eac05…594d63`](https://sepolia.etherscan.io/address/0x8eac059e7d80f5635094f5c3313e4361d2594d63), the compliance mirror [`0x0c6d0b…4e201c4`](https://hashscan.io/testnet/contract/0x0c6d0baefea27abac132900cf6ce93db44e201c4), the coupon distributor [`0xb4df64…39df39`](https://hashscan.io/testnet/contract/0xb4df646f3078e8f10a043e032cbe04cfa839df39), and the ATS bond [`0xA63036…5e9446`](https://hashscan.io/testnet/contract/0xA63036a8D19b2Cb75D0358e4970cA807585e9446) (deployed through Hedera's Asset Tokenization Studio).
 
 ---
 
 ## Tests, and what they caught
 
-**194 tests across 28 files: 145 unit tests, 49 that run live against Sepolia and Hedera testnet.** The live suite is the part that matters most here. It reads and, where safe, writes real chain state, not a local fork. Four bugs it actually found and fixed:
+- **249 Foundry tests** across 12 suites (servicer unit, invariant and integration; vault; TpmTrust; mandate beacon, mirror and hook; revenue hook; both hooks inside the real CCA; the factory size check).
+- **381 Node unit tests** (NameGate's included) for the box service, receipts, batching, pricing, presence, the lender agent's facts, decision parsing and replay verifier, and the dashboard's data models.
+- **548 mutants in 42 mutation sets** (`box/tools/mutate.py`) on every money and trust check: break one check, the suite must go red. Every run I recorded ended with all mutants killed.
+- Live runs on testnet for every claim in the table above, each with a script in `box/scripts`.
 
-- A Hedera-specific unit bug that a local Hardhat network cannot reproduce. HBAR is 8-decimal tinybar inside the EVM (`address(this).balance`), not the 18-decimal weibar Hedera's JSON-RPC relay reports externally, a documented 10¹⁰ gap. `CouponDistributor`'s payout scale was calibrated for the wrong one, so the first live `distribute()` call reverted with `InsufficientContractBalance` against a contract that had genuinely just been funded. Fixed, and a live test now asserts the gap is exactly 10¹⁰.
-- An orphaned external control list silently blocking every transfer. A previous mirror deployment was left registered on the bond after a redeploy. ATS requires every registered control list to authorize an account, so the abandoned one, never updated again, blocked `issue()` and every transfer for everyone, including accounts the current mirror correctly authorized. It was invisible to the rest of the suite because `CouponDistributor.distribute()` checks the mirror directly and never goes through the bond's own multi-list check. A live test now asserts the bond's registered list is exactly `{MIRROR_ADDRESS}`.
-- A stale per-key grant surviving a lock, unlock, lock cycle. Unlocking a compliance field granted a specific per-key write role back to the issuer; re-locking only revoked the wildcard name-level role, leaving the specific one standing. Caught by a live test asserting the issuer's write attempt reverts.
-- A Hashio gas-estimation failure that left the bond stuck paused. The relay under-estimated gas for a one-`SSTORE` write, mined the transaction, then rolled it back out of gas, including on the unpause call. Fixed with a fixed gas floor on both the toggle script and its regression test, so a failed test run can no longer leave the live bond paused for everyone else.
+A few of the bugs the live runs caught, each now a regression test:
 
-Run them: `npm test` for the unit suite, `npm run test:live` / `test:live:hedera` / `test:live:coupon` / `test:live:schedule` / `test:live:privy` for the live ones (each needs `.env` filled in against real testnet accounts).
+- **A contract cannot pay its own scheduling fees.** In my first servicer design the contract was its own payer. A scheduled call holds gas × price off the payer while it runs and refunds the rest afterwards, so the contract could not tell a fee from a deposit, and a live rescue deposit credited nothing. Fixed by moving fees to a separate `FeeVault`.
+- **A dry vault ended the chain forever.** With 2 HBAR in the vault the scheduled tick failed `INSUFFICIENT_PAYER_BALANCE` and the servicer never found out. Added `kick()` after 120 s overdue and sequence numbers on ticks.
+- **The box's own account ran dry and revenue queued silently.** 110 paid receipts waited while every batch failed on gas. Now `/health`, the heartbeat and the dashboard show the backlog, the last error and the submitting account's balance, and the service warns below 3 HBAR.
+- **The lender's facts outgrew an HCS message.** At 617 receipts the facts record was 113,523 bytes against a 19,000-byte limit; every cycle would have failed. Now summarised to about 12 KB, with an agreement check over all receipts.
+- **An auction schedule of 70 blocks did not sum to 1e7.** The CCA's `InvalidStepDataMps` caught it on chain; my 40-block test divided evenly and did not. Added `evenSteps`.
+- **My first responder run revealed a 110-byte "secret".** The TPM tool printed a line to stdout that ended up in the output. The contract rejected it (`BadCommit`).
+- **The service started before the network after a power cut.** HCS publishing gave up for good. Start-up now retries.
 
----
-
-## Upstream contribution: Hedera's open-source harness
-
-Three PRs against Hedera's own `hedera-skills` and `hedera-harness` repositories, written after actually running the harness against this codebase and finding real gaps in it:
-
-- [hedera-skills#32](https://github.com/hedera-dev/hedera-skills/pull/32) adds a new skill for the Hedera Schedule Service: threshold multi-sig and scheduled transactions.
-- [hedera-harness#51](https://github.com/hedera-dev/hedera-harness/pull/51) adds a Corepack-specific fix for when `yarn` or `pnpm` is declared as the package manager but missing from `PATH`.
-- [hedera-harness#52](https://github.com/hedera-dev/hedera-harness/pull/52) adds a deterministic validator that flags `ScheduleInfo.executed === true` checks. That comparison is wrong: the field is nullable, and it silently treats "not yet executed" and "deleted" as the same "not done" state. Mutation-tested against harness-generated code that had exactly this bug.
+Run them: `npm run verify` (unit, Hardhat and Foundry), or `npm run test:box` for Foundry alone.
 
 ---
 
-## Stack
+## Run it yourself
 
-| Layer          | Choice                                                                                             |
-| -------------- | -------------------------------------------------------------------------------------------------- |
-| Identity       | ENSv2 on Ethereum Sepolia: Permissioned Resolver, Enhanced Access Control, custom subname registry |
-| Security token | Hedera Asset Tokenization Studio (ERC-3643 / ERC-1400 bond, native coupons)                        |
-| Cross-chain    | Chainlink CCIP v1.6.0, Sepolia → Hedera Testnet                                                    |
-| Wallets        | Privy (organization wallet with policy controls, plus a 2-of-3 key quorum)                         |
-| Client         | viem ≥ 2.35.0, React + Vite frontend on Vercel                                                     |
+The live pieces need no setup: open the dashboard, or ask the box for a quote:
+
+```bash
+curl -s https://dane-profound-arguably.ngrok-free.app/info
+```
+
+Replay a lender agent's last decisions from the mirror node (no keys needed):
+
+```bash
+npm install && npm run box:verify -- a
+```
+
+Contracts:
+
+```bash
+git submodule update --init --recursive && forge build && npm run test:box
+```
+
+The box service, the lender agents and the TPM scripts need a TPM 2.0 machine with `tpm2-tools`, Hedera testnet accounts and a `.env`; the scripts in `box/scripts` are numbered in the order I ran them.
 
 ---
 
 ## Known limitations
 
-Listed here rather than found by a judge:
+- **All revenue so far is mine.** Every payer is my own account or a wallet I funded. The lenders were also funded from accounts linked to the borrower: 2 USDC each from the box treasury, and 2 HBAR from lenderb to lendera. Both links are visible on the mirror node.
+- **Both lender agents run on the box itself**, on systemd timers. An independent lender would run elsewhere.
+- **The model is a weak judge.** It sees the right facts and often ignores them at bid time.
+- **The challenger is a script, not an agent.** The lender agents audit the chip's challenge from chain data, but none of them posted it, and a pledged chip cannot be re-bound, so this contract cannot be re-challenged.
+- **The humans are throwaway keys, not KYC'd people.** The auction contracts and the seller are venues the issuer authorised.
+- **The issuer still holds the resolver's admin roles.** It could re-grant itself a mandate key. That is visible on chain but not prevented.
+- **A lowered cap binds only after CCIP delivers it,** about 19 minutes. A faster attestation path exists in the mirror and is more centralised.
+- **Backer pricing is cut.** x402 issues the 402 quote before the payer is known, so a per-payer price would need a change to the protocol flow.
+- **"Machine-serviced debt", not a machine issuer.** The bond keeps its human issuer; the machine is the servicer whose cash flow pays it.
+- **Testnet only.** The coupon chain and periods are minutes, not months, so a whole bond fits in a demo.
 
-- CCIP delivery takes minutes (Chainlink's docs say "several"; the reference demo says 10-20). An EIP-712 k-of-n attestation path writes to the same storage slot as a live fallback.
-- Trust isn't eliminated, only narrowed. CCIP is trusted for delivery and ordering, never for content.
-- Mirrored state can go stale. Records carry a source block and observation timestamp, and expire against a `maxStaleness` window instead of persisting indefinitely.
-- The scheduled-coupon path depends on Hedera's own Schedule Service actually executing at expiry. It's verified live end-to-end and covered by a regression test, but it's an infrastructure dependency NameGate relies on, not one it can independently guarantee.
-- `CouponDistributor`, `IssuerPauseSwitch` and `HbarUsdPriceReader` are hackathon additions layered on top of ATS's own extension points, not part of Asset Tokenization Studio itself.
-- ENSv2 is beta. Contracts were under Immunefi audit through 2026-09-14, so addresses may move.
+---
+
+## Roadmap
+
+- Lender agents on separate machines with their own funding, and a lender agent that posts the TPM challenge itself.
+- A PCR quote with each batch, so a lender can see which software booted.
+- Revenue from other teams' agents through x402 directories.
+- A per-payer price once x402 can carry a holder claim in the quote.
 
 ---
 
 ## Use of AI
 
-AI tools played a helpful role in building NameGate, from researching the ENSv2 and Hedera ATS integration paths to drafting documentation, assisting with contract structure, creating unit tests, and supporting frontend development.
+AI tools played a helpful role in building Box Bond, from researching the Hedera scheduling, Uniswap CCA and TPM integration paths to drafting documentation, assisting with contract structure, creating unit tests, and supporting frontend development.
 
 ## License
 
-Apache-2.0 (matching Asset Tokenization Studio).
+Apache-2.0, as NameGate v1.
