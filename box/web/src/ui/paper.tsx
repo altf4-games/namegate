@@ -58,7 +58,7 @@ export function Page({ stage, paper }: { stage: ReactNode; paper: ReactNode }) {
 export function Chart({ children, min = 680 }: { children: ReactNode; min?: number }) {
   return (
     <div className="-mx-5 overflow-x-auto px-5 md:mx-0 md:px-0">
-      <div style={{ minWidth: min }}>{children}</div>
+      <div style={{ minWidth: min }} className="border border-umber bg-soot p-3 md:p-4">{children}</div>
     </div>
   );
 }
