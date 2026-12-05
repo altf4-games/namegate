@@ -1,10 +1,10 @@
 # Prior work and what is new
 
-Box Bond is a Continuity entry. It extends NameGate, which I built for ETHOnline 2026 (4 to 13 Sept 2026). This file separates what already existed, which should not count, from what I built during ETHGlobal Agentic Markets.
+Box Bond is a Continuity entry. It extends NameGate, which I built for ETHOnline 2026 (4 to 13 Sept 2026) and which won a Hedera prize there. This file separates what already existed, which should not count, from what I built during ETHGlobal Agentic Markets.
 
 - **Before:** tag [`pre-agentic-markets`](https://github.com/altf4-games/namegate/tree/pre-agentic-markets) (commit `41de95f`, 11 Sept 2026).
-- **After:** branch [`agentic-markets`](https://github.com/altf4-games/namegate/tree/agentic-markets).
-- **Every change:** [compare `pre-agentic-markets...agentic-markets`](https://github.com/altf4-games/namegate/compare/pre-agentic-markets...agentic-markets): 110 commits, 244 files, about 25,000 lines added.
+- **After:** the [`main`](https://github.com/altf4-games/namegate/tree/main) branch (also kept as `agentic-markets`).
+- **Every change:** [compare `pre-agentic-markets...main`](https://github.com/altf4-games/namegate/compare/pre-agentic-markets...main): 139 commits, 263 files, about 27,000 lines added and 500 removed.
 
 ## What existed before (does not count)
 

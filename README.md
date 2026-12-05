@@ -1,13 +1,15 @@
 # Box Bond
 
-**A Dell OptiPlex under my desk sells AI inference for HBAR, pays a bond from what it earns, and proves with its TPM chip which machine is paying. Lender agents read its books and bid for the bond in Uniswap's Continuous Clearing Auction on Hedera. Each agent's human sets its limits on an ENS name, and Uniswap's own validation hook enforces them on chain.**
+A Dell OptiPlex under my desk sells AI inference for HBAR, pays a bond from what it earns, and proves with its TPM chip which machine is paying. Lender agents read its books and bid for the bond in Uniswap's Continuous Clearing Auction on Hedera. Each agent's human sets its limits on an ENS name, and Uniswap's own validation hook enforces them on chain.
 
 - Live dashboard: [box-bond.vercel.app](https://box-bond.vercel.app). It reads Hedera testnet, Sepolia and the box itself in the browser, with no backend of mine in between.
 - The box: [dane-profound-arguably.ngrok-free.app/info](https://dane-profound-arguably.ngrok-free.app/info), the real machine answering through a tunnel.
-- The compliance layer underneath: [NameGate](https://namegate.vercel.app), my ETHOnline 2026 project ([its README](docs/NAMEGATE-V1.md)).
-- Everything new since ETHOnline: [`pre-agentic-markets...agentic-markets`](https://github.com/altf4-games/namegate/compare/pre-agentic-markets...agentic-markets), more than 130 commits. What existed before and what is new: [docs/PRIOR-WORK.md](docs/PRIOR-WORK.md).
+- The compliance layer underneath: [NameGate](https://namegate.vercel.app), my ETHOnline 2026 project, which won a Hedera prize there ([its README](docs/NAMEGATE-V1.md)).
+- Everything new since ETHOnline: [`pre-agentic-markets...main`](https://github.com/altf4-games/namegate/compare/pre-agentic-markets...main), 139 commits, 263 files changed. What existed before and what is new: [docs/PRIOR-WORK.md](docs/PRIOR-WORK.md).
 
 Built for ETHGlobal Agentic Markets (3 to 6 Dec 2026) as a Continuity entry. It runs on testnets only.
+
+In the dashboard, start with Chip (the trust chain and the refused attacks), Coupon (add `?bond=first` for the bond whose third coupon I missed on purpose), Mandates (bids the hook refused), Auction (the clearing price) and Agents (decisions you can replay in the browser).
 
 ---
 
@@ -31,71 +33,71 @@ NameGate's compliance mirror still decides who may hold the bond. The agents, th
 The money: the box earns, the chip signs, the contract pays.
 
 ```mermaid
-flowchart TB
-    subgraph Box["Dell OptiPlex 7040 (the borrower)"]
-        LLM["Qwen2.5 1.5B on llama.cpp"]
-        X["x402 seller<br/>HBAR via Blocky402"]
-        TPM["Nuvoton TPM 2.0<br/>receipt key, non-exportable"]
-        LLM --> X
-        X -->|"receipt per paid call"| TPM
-    end
+flowchart LR
+    B["Dell OptiPlex 7040<br/>x402 seller + Nuvoton TPM<br/>signs a batch each minute"]
     subgraph Hedera["Hedera testnet"]
-        T["TpmTrust<br/>EK cert, credential activation,<br/>one pledge per chip"]
-        S["BondServicer<br/>reserve first, then operator"]
-        HSS["Schedule Service 0x16b<br/>HIP-1215"]
-        V["FeeVault<br/>pays the scheduler"]
-        D["NameGate CouponDistributor"]
+        T["TpmTrust<br/>EK cert, one<br/>pledge per chip"]
+        S["BondServicer<br/>reserve first,<br/>then operator"]
+        HSS["Schedule Service<br/>HIP-1215<br/>(fees: FeeVault)"]
+        D["CouponDistributor"]
     end
-    TPM -->|"settleBatch: RSA signature checked"| T
-    X -->|"payTo = servicer"| S
-    T -->|"credits signed revenue"| S
-    S <-->|"payCoupon(seq), scheduled by the contract"| HSS
-    V -.->|"pays each tick"| HSS
+    B -->|"settleBatch"| T
+    T -->|"signed revenue"| S
+    B -->|"payTo"| S
+    S <-->|"payCoupon(seq)"| HSS
     S -->|coupon| D
 ```
 
 The market: humans set limits on ENS, agents bid, Uniswap's hook enforces both.
 
 ```mermaid
-flowchart TB
-    subgraph Sepolia["Ethereum Sepolia (ENSv2)"]
-        ENS["lendera.namegate.eth<br/>mandate.max-price<br/>mandate.max-exposure"]
-        MB["MandateBeacon"]
-        ENS --> MB
-    end
+flowchart LR
+    ENS["lendera.namegate.eth<br/>max-price, max-exposure<br/>(Sepolia, MandateBeacon)"]
+    A["Lender agents<br/>facts in code,<br/>decision by a model"]
     subgraph Hedera["Hedera testnet"]
         M["MandateMirror"]
         CCA["Uniswap CCA<br/>(unmodified)"]
-        H["RevenueBackedHook<br/>mandate caps + revenue limit"]
+        H["RevenueBackedHook<br/>caps + revenue limit"]
         S["BondServicer"]
         HCS["HCS topic per agent"]
     end
-    A["Lender agents<br/>(facts in code, decision by a model)"]
-    MB -->|CCIP| M
+    ENS -->|CCIP| M
     M --> H
     A -->|"1. facts, decision"| HCS
     A -->|"2. submitBid"| CCA
-    CCA -->|"validate() on every bid"| H
+    CCA -->|"validate()"| H
     S -->|totalCredited| H
 ```
 
-**The box sells inference.** `POST /v1/complete` answers 402 with an x402 `exact` quote in HBAR, priced at 0.05 US cents through Hedera's exchange-rate system contract (`0x168`). The `payTo` is the bond servicer's own account, so the money never touches the operator. Every paid call becomes a receipt in an append-only ledger and a message on an HCS topic.
+### The box sells inference
 
-**The chip signs the revenue.** Every 60 s the box batches new receipts into a Merkle root, the TPM signs it with an RSA-2048 key that cannot leave the chip, and `BondServicer.settleBatch` checks the signature through `TpmTrust` (OpenZeppelin RSA over modexp). Only revenue in a signed batch is credited. The reserve for the next coupon fills first, and only the excess is owed to the operator.
+`POST /v1/complete` answers 402 with an x402 `exact` quote in HBAR, priced at 0.05 US cents through Hedera's exchange-rate system contract (`0x168`). The `payTo` is the bond servicer's own account, so the money never touches the operator. Every paid call becomes a receipt in an append-only ledger and a message on an HCS topic.
 
-**The contract pays its own coupons.** `BondServicer` schedules a call to itself through the Schedule Service (HIP-1215 `scheduleCallWithPayer`). Each tick pays the coupon into NameGate's distributor and schedules the next one. A tick never reverts on a short reserve, because a reverting scheduled call ends the chain for good: it pays what it has, records arrears and switches to a cash sweep (all revenue to the lenders) until they are cleared. A separate `FeeVault` pays the scheduling fees, so the servicer's balance only ever moves by money its books know about.
+### The chip signs the revenue
 
-**A market sets the rate.** The bond is sold in Uniswap's Continuous Clearing Auction, deployed unmodified on Hedera with native HBAR. Lender agents bid. Every bid passes through my validation hook, which refuses it if it breaks the agent's mandate (max price, max total exposure) or if the auction's total commitments would exceed a multiple of the revenue the chip has signed.
+Every 60 s the box batches new receipts into a Merkle root, the TPM signs it with an RSA-2048 key that cannot leave the chip, and `BondServicer.settleBatch` checks the signature through `TpmTrust` (OpenZeppelin RSA over modexp). Only revenue in a signed batch is credited. The reserve for the next coupon fills first, and only the excess is owed to the operator.
 
-**Humans set the limits on ENS.** Each agent has a subname (`lendera.namegate.eth`) owned by the agent's address. Only its human can write `mandate.max-price` and `mandate.max-exposure` (ENSv2 Enhanced Access Control; the issuer's write is refused with `EACUnauthorizedAccountRoles`). `MandateBeacon` reads those records on chain and sends them over CCIP to `MandateMirror` on Hedera, which the hook reads.
+### The contract pays its own coupons
 
-**The agents decide in public.** Each lender agent runs on a timer. Code gathers raw facts and nothing else: the box's signed batches, every payer's funding history from the mirror node, the chip's trust record, the auction state and the agent's mandate. A model gets the facts and returns trust judgements per payer, a max price and a size, or an abstention. Facts, prompt hash, model id and decision reach HCS consensus before the bid is sent; the outcome follows. Anyone can replay a cycle from the mirror node with `npm run box:verify -- a`, and the dashboard re-runs the same checks in the browser.
+`BondServicer` schedules a call to itself through the Schedule Service (HIP-1215 `scheduleCallWithPayer`). Each tick pays the coupon into NameGate's distributor and schedules the next one. A tick never reverts on a short reserve, because a reverting scheduled call ends the chain for good: it pays what it has, records arrears and switches to a cash sweep (all revenue to the lenders) until they are cleared. A separate `FeeVault` pays the scheduling fees, so the servicer's balance only ever moves by money its books know about.
+
+### A market sets the rate
+
+The bond is sold in Uniswap's Continuous Clearing Auction, deployed unmodified on Hedera with native HBAR. Lender agents bid. Every bid passes through my validation hook, which refuses it if it breaks the agent's mandate (max price, max total exposure) or if the auction's total commitments would exceed a multiple of the revenue the chip has signed.
+
+### Humans set the limits on ENS
+
+Each agent has a subname (`lendera.namegate.eth`) owned by the agent's address. Only its human can write `mandate.max-price` and `mandate.max-exposure` (ENSv2 Enhanced Access Control; the issuer's write is refused with `EACUnauthorizedAccountRoles`). `MandateBeacon` reads those records on chain and sends them over CCIP to `MandateMirror` on Hedera, which the hook reads.
+
+### The agents decide in public
+
+Each lender agent runs on a timer. Code gathers raw facts and nothing else: the box's signed batches, every payer's funding history from the mirror node, the chip's trust record, the auction state and the agent's mandate. A model gets the facts and returns trust judgements per payer, a max price and a size, or an abstention. Facts, prompt hash, model id and decision reach HCS consensus before the bid is sent; the outcome follows. Anyone can replay a cycle from the mirror node with `npm run box:verify -- a`, and the dashboard re-runs the same checks in the browser.
 
 ---
 
 ## What is verified, and how
 
-Every claim below comes from a real execution on testnet, read back from chain state or the mirror node. I sort them three ways: **Verified** (run live, read back), **Read from source** (true by the code, not separately exercised live), **Open** (not done or not proven).
+Every claim below comes from a real execution on testnet, read back from chain state or the mirror node. Each one is marked Verified (run live and read back), Read from source (true by the code, not separately exercised live) or Open (not done or not proven).
 
 | Claim | Status | Evidence |
 |---|---|---|
@@ -106,7 +108,7 @@ Every claim below comes from a real execution on testnet, read back from chain s
 | The challenge is publicly auditable | Verified | the challenger reveals its seed after the secret is public; the dashboard rebuilds the posted credential byte for byte from chain data and reads "matches" |
 | Only chip-signed revenue is credited | Verified | `settleBatch` checks the RSA signature; unattested cash stays in `unaccounted()` |
 | Coupons pay on their own schedule | Verified | First bond: 4 coupons of 1.0 HBAR, 30 min apart, started 17:51 IST on 4 Dec: ticks 1 and 2 paid in full on the scheduled second, tick 3 missed on purpose (paid 0, arrears 1.0 HBAR, sweep on, chain kept going), tick 4 paid 0.934 of 2.0 due; `settleArrears()` then cleared the rest. 4.0 HBAR reached the distributor in all |
-| The second bond's coupon chain runs | In progress | 14 coupons of 0.25 HBAR, 8 h apart, started 11:55 IST on 5 Dec; read back at 14:12 IST: coupon 1 paid 22,627,959 of 25,000,000 tinybar (reserve was short), arrears 2,372,041, cash sweep on, chain kept going. Coupon 2 is due 20:55 IST |
+| The second bond's coupon chain runs | Verified so far | 14 coupons of 0.25 HBAR, 8 h apart, started 11:55 IST on 5 Dec. Coupon 1 (12:55 IST) paid 22,627,959 of 25,000,000 tinybar because the reserve was short: arrears 2,372,041, cash sweep on, chain kept going. Coupon 2 (20:55:45 IST) was due 27,372,041 (coupon plus arrears) and paid it in full, shortfall 0, sweep off. Coupon 3 is scheduled for 04:55:43 IST on 6 Dec. Read from the contract's events and state |
 | A stalled chain can be restarted, and a stale tick cannot pay twice | Verified | a vault with 2 HBAR made the tick fail `INSUFFICIENT_PAYER_BALANCE`; `kick()` after 120 s replaced the chain; ticks carry a sequence number |
 | The scheduler's fees never touch the servicer's balance | Verified | servicer balance unchanged through every tick; the vault fell by exactly the fees |
 | NameGate's distributor paid a real compliant holder from servicer money | Verified | coupon 8, 41,095,890 tinybar to investor A (pooled balance, so the specific tinybars are not traceable) |
@@ -142,8 +144,8 @@ Every claim below comes from a real execution on testnet, read back from chain s
 | CCA bid on Hedera | 383,621 gas without a hook; 346,308 to 431,773 with the mandate hook |
 | Bid refused by the hook | 168,166 to 206,591 gas |
 | CCA factory deploy / auction create | 5,239,881 / about 3,854,000 gas |
-| Paid calls served by the box | 616 receipts by 21:00 IST on 4 Dec |
-| Coupons paid | 4 of 4, two of them on time and in full |
+| Paid calls served by the box | 616 receipts on the first bond by 21:00 IST on 4 Dec; 86 on the second by 21:54 IST on 5 Dec |
+| Coupons paid | first bond 4 of 4 (two on time and in full); second bond 2 of 14 so far |
 
 ---
 
@@ -161,18 +163,18 @@ The defence is the lenders. Each agent reads every payer's funding history from 
 
 Uniswap is not deployed on Hedera. I deployed the CCA factory myself and ran every auction through it.
 
-- **Unmodified source.** The factory at [`0x0fcbbe9a…cfcede`](https://hashscan.io/testnet/contract/0x0fcbbe9a054c87c571664db26e488f3f78cfcede) is Uniswap's code, built from master `ce78b4d` on 3 Dec. Its `src/` is identical to the audited v2.0.0 tag (`e3d43166`, pinned here as the submodule `lib/continuous-clearing-auction`), and the deployed bytecode matches Uniswap's canonical v2.1.0 factory (`0x00000000…1963f8`, 24,214 bytes) except for three 20-byte slots holding the protocol fee controller address. The 90-byte gap to a v2.0.0 build is the v2.1.0 dependency bump. It is verified on Sourcify (creation and runtime), which is what HashScan reads, so anyone can check the bytecode against the source. The standing auction [`0x901f4748…65a212`](https://hashscan.io/testnet/contract/0x901f4748815dd5ea1efa824b31a2ba4e5c65a212) is verified too (runtime; the factory created it).
-- **Where the guardrail lives.** The CCA calls the hook on every bid at `ContinuousClearingAuction.sol:359` (`VALIDATION_HOOK.handleValidate`, which calls `validate` in `ValidationHookLib.sol:24` and reverts the bid if the hook reverts). My hook gets the bid's max price and amount there and enforces:
+- The factory at [`0x0fcbbe9a…cfcede`](https://hashscan.io/testnet/contract/0x0fcbbe9a054c87c571664db26e488f3f78cfcede) is Uniswap's code, built from master `ce78b4d` on 3 Dec. Its `src/` is identical to the audited v2.0.0 tag (`e3d43166`, pinned here as the submodule `lib/continuous-clearing-auction`), and the deployed bytecode matches Uniswap's canonical v2.1.0 factory (`0x00000000…1963f8`, 24,214 bytes) except for three 20-byte slots holding the protocol fee controller address. The 90-byte gap to a v2.0.0 build is the v2.1.0 dependency bump. It is verified on Sourcify (creation and runtime), which is what HashScan reads, so anyone can check the bytecode against the source. The standing auction [`0x901f4748…65a212`](https://hashscan.io/testnet/contract/0x901f4748815dd5ea1efa824b31a2ba4e5c65a212) is verified too (runtime; the factory created it).
+- Where the guardrail lives. The CCA calls the hook on every bid at `ContinuousClearingAuction.sol:359` (`VALIDATION_HOOK.handleValidate`, which calls `validate` in `ValidationHookLib.sol:24` and reverts the bid if the hook reverts). My hook gets the bid's max price and amount there and enforces:
   - the agent's price cap: [`RevenueBackedHook.sol:118`](box/contracts/RevenueBackedHook.sol#L118),
   - the agent's total exposure cap: [`:121`](box/contracts/RevenueBackedHook.sol#L121),
   - the revenue limit, everything committed in the auction against `revenueMultipleBps / 10,000 × BondServicer.totalCredited()`: [`:125`](box/contracts/RevenueBackedHook.sol#L125), read live at each bid,
   - only the bound auction may call it: [`:110`](box/contracts/RevenueBackedHook.sol#L110).
   The earlier hook without the revenue limit is [`MandateValidationHook.sol:94`](box/contracts/MandateValidationHook.sol#L94).
-- **Why the CCA and not a fixed rate.** Without the auction the issuer picks the rate and the agents only say yes or no. With it, each agent's max price is its own judgement of the box's books, and the uniform clearing price is the market's. Bids spread over blocks, so there is no gas race for agents to lose. In my auctions of the real bond the clearing price ended between 1.738× and 3× floor.
-- **Prior art.** Captable (ETHOnline 2026) deployed the CCA unmodified on Hedera with a compliance hook first. What I add is a hook whose limits come from a human's ENS record and from chip-signed revenue.
-- **What is missing.** No v4 pool after the auction, because Uniswap v4 is not on Hedera; the liquidity-launch half of the CCA is absent. Uniswap's protocol fee controller is not on Hedera either; my auctions charge no protocol fee.
-- **An issue I found in Uniswap's tooling.** `Uniswap/uniswap-ai` still points its CCA deployer plugin at the v1.1.0 factory and the old `initializeDistribution` interface, and says the factory transfers the tokens, which no version does. The repository only accepts pull requests from collaborators, so it is written up as an issue in [FEEDBACK.md](FEEDBACK.md#elsewhere-in-uniswaps-repos), not filed.
-- **Eligibility.** That a self-deployed CCA on Hedera counts for "Build with Uniswap" is my reading; I have not seen a Uniswap ruling on it.
+- Why the CCA and not a fixed rate. Without the auction the issuer picks the rate and the agents only say yes or no. With it, each agent's max price is its own judgement of the box's books, and the uniform clearing price is the market's. Bids spread over blocks, so there is no gas race for agents to lose. In my auctions of the real bond the clearing price ended between 1.738× and 3× floor.
+- Prior art. Captable (ETHOnline 2026) deployed the CCA unmodified on Hedera with a compliance hook first. What I add is a hook whose limits come from a human's ENS record and from chip-signed revenue.
+- What is missing. No v4 pool after the auction, because Uniswap v4 is not on Hedera; the liquidity-launch half of the CCA is absent. Uniswap's protocol fee controller is not on Hedera either; my auctions charge no protocol fee.
+- An issue I found in Uniswap's tooling. `Uniswap/uniswap-ai` still points its CCA deployer plugin at the v1.1.0 factory and the old `initializeDistribution` interface, and says the factory transfers the tokens, which no version does. The repository only accepts pull requests from collaborators, so it is written up as an issue in [FEEDBACK.md](FEEDBACK.md#elsewhere-in-uniswaps-repos), not filed.
+- Eligibility. That a self-deployed CCA on Hedera counts for "Build with Uniswap" is my reading; I have not seen a Uniswap ruling on it.
 
 The full porting report, with the decimal mismatch, gas numbers and everything that tripped me, is in [FEEDBACK.md](FEEDBACK.md).
 
@@ -221,20 +223,20 @@ From NameGate v1, still in use: the compliance beacon on Sepolia [`0x8eac05…59
 
 ## Tests, and what they caught
 
-- **249 Foundry tests** across 12 suites (servicer unit, invariant and integration; vault; TpmTrust; mandate beacon, mirror and hook; revenue hook; both hooks inside the real CCA; the factory size check).
-- **381 Node unit tests** (NameGate's included) for the box service, receipts, batching, pricing, presence, the lender agent's facts, decision parsing and replay verifier, and the dashboard's data models.
-- **548 mutants in 42 mutation sets** (`box/tools/mutate.py`) on every money and trust check: break one check, the suite must go red. Every run I recorded ended with all mutants killed.
+- 249 Foundry tests across 12 suites (servicer unit, invariant and integration; vault; TpmTrust; mandate beacon, mirror and hook; revenue hook; both hooks inside the real CCA; the factory size check).
+- 381 Node unit tests (NameGate's included) for the box service, receipts, batching, pricing, presence, the lender agent's facts, decision parsing and replay verifier, and the dashboard's data models.
+- 548 mutants in 42 mutation sets (`box/tools/mutate.py`) on every money and trust check: break one check, the suite must go red. Every run I recorded ended with all mutants killed.
 - Live runs on testnet for every claim in the table above, each with a script in `box/scripts`.
 
 A few of the bugs the live runs caught, each now a regression test:
 
-- **A contract cannot pay its own scheduling fees.** In my first servicer design the contract was its own payer. A scheduled call holds gas × price off the payer while it runs and refunds the rest afterwards, so the contract could not tell a fee from a deposit, and a live rescue deposit credited nothing. Fixed by moving fees to a separate `FeeVault`.
-- **A dry vault ended the chain forever.** With 2 HBAR in the vault the scheduled tick failed `INSUFFICIENT_PAYER_BALANCE` and the servicer never found out. Added `kick()` after 120 s overdue and sequence numbers on ticks.
-- **The box's own account ran dry and revenue queued silently.** 110 paid receipts waited while every batch failed on gas. Now `/health`, the heartbeat and the dashboard show the backlog, the last error and the submitting account's balance, and the service warns below 3 HBAR.
-- **The lender's facts outgrew an HCS message.** At 617 receipts the facts record was 113,523 bytes against a 19,000-byte limit; every cycle would have failed. Now summarised to about 12 KB, with an agreement check over all receipts.
-- **An auction schedule of 70 blocks did not sum to 1e7.** The CCA's `InvalidStepDataMps` caught it on chain; my 40-block test divided evenly and did not. Added `evenSteps`.
-- **My first responder run revealed a 110-byte "secret".** The TPM tool printed a line to stdout that ended up in the output. The contract rejected it (`BadCommit`).
-- **The service started before the network after a power cut.** HCS publishing gave up for good. Start-up now retries.
+- A contract cannot pay its own scheduling fees. In my first servicer design the contract was its own payer. A scheduled call holds gas × price off the payer while it runs and refunds the rest afterwards, so the contract could not tell a fee from a deposit, and a live rescue deposit credited nothing. Fixed by moving fees to a separate `FeeVault`.
+- A dry vault ended the chain forever. With 2 HBAR in the vault the scheduled tick failed `INSUFFICIENT_PAYER_BALANCE` and the servicer never found out. Added `kick()` after 120 s overdue and sequence numbers on ticks.
+- The box's own account ran dry and revenue queued silently. 110 paid receipts waited while every batch failed on gas. Now `/health`, the heartbeat and the dashboard show the backlog, the last error and the submitting account's balance, and the service warns below 3 HBAR.
+- The lender's facts outgrew an HCS message. At 617 receipts the facts record was 113,523 bytes against a 19,000-byte limit; every cycle would have failed. Now summarised to about 12 KB, with an agreement check over all receipts.
+- An auction schedule of 70 blocks did not sum to 1e7. The CCA's `InvalidStepDataMps` caught it on chain; my 40-block test divided evenly and did not. Added `evenSteps`.
+- My first responder run revealed a 110-byte "secret". The TPM tool printed a line to stdout that ended up in the output. The contract rejected it (`BadCommit`).
+- The service started before the network after a power cut. HCS publishing gave up for good. Start-up now retries.
 
 Run them: `npm run verify` (unit, Hardhat and Foundry), or `npm run test:box` for Foundry alone.
 
@@ -266,17 +268,18 @@ The box service, the lender agents and the TPM scripts need a TPM 2.0 machine wi
 
 ## Known limitations
 
-- **All revenue so far is mine.** Every payer is my own account or a wallet I funded. The lenders were also funded from accounts linked to the borrower: 2 USDC each from the box treasury, and 2 HBAR from lenderb to lendera. Both links are visible on the mirror node.
-- **Both lender agents run on the box itself**, on systemd timers. An independent lender would run elsewhere.
-- **The model is a weak judge.** It sees the right facts and often ignores them at bid time.
-- **The challenger is a script, not an agent.** For the second bond lendera's own wallet posted the challenge (`box/scripts/46-lender-challenge.ts`) and the audit rebuilt it from chain data, but the model never decided to challenge. A pledged chip cannot be re-bound inside a registry, so each registry's challenge is one-shot. The first bond's challenge was posted by a separate wallet of mine.
-- **The humans are throwaway keys, not KYC'd people.** The auction contracts and the seller are venues the issuer authorised.
-- **The issuer still holds the resolver's admin roles.** It could re-grant itself a mandate key. That is visible on chain but not prevented.
-- **A lowered cap binds only after CCIP delivers it,** about 19 minutes. A faster attestation path exists in the mirror and is more centralised.
-- **Backer pricing is cut.** x402 issues the 402 quote before the payer is known, so a per-payer price would need a change to the protocol flow.
-- **"Machine-serviced debt", not a machine issuer.** The bond keeps its human issuer; the machine is the servicer whose cash flow pays it.
-- **Eligibility records lapse after 24 hours.** The compliance mirror drops a record that old, which makes an agent or the auction ineligible and makes `issue` to the seller revert. Republishing is permissionless but crosses CCIP in about 19 minutes; `box:refresh-compliance` does it: a systemd timer on the box runs it every 30 minutes with its own funded key and republishes a record once it is 16 hours old. I checked it end to end on 5 Dec: a forced republish of lender B's record left Sepolia at 15:16 IST and reached the Hedera mirror about 20 minutes later.
-- **Testnet only.** The coupon chain and periods are minutes, not months, so a whole bond fits in a demo.
+- All revenue so far is mine. Every payer is my own account or a wallet I funded. The lenders were also funded from accounts linked to the borrower: 2 USDC each from the box treasury, and 2 HBAR from lenderb to lendera. Both links are visible on the mirror node.
+- Both lender agents run on the box itself, on systemd timers. An independent lender would run elsewhere.
+- The model is a weak judge. It sees the right facts and often ignores them at bid time.
+- Uniswap is not on Hedera. I deployed the CCA myself and there is no v4 pool after the auction. Whether a self-deployed CCA counts for "Build with Uniswap" is my reading, not a ruling.
+- The challenger is a script, not an agent. For the second bond lendera's own wallet posted the challenge (`box/scripts/46-lender-challenge.ts`) and the audit rebuilt it from chain data, but the model never decided to challenge. A pledged chip cannot be re-bound inside a registry, so each registry's challenge is one-shot. The first bond's challenge was posted by a separate wallet of mine.
+- The humans are throwaway keys, not KYC'd people. The auction contracts and the seller are venues the issuer authorised.
+- The issuer still holds the resolver's admin roles. It could re-grant itself a mandate key. That is visible on chain but not prevented.
+- A lowered cap binds only after CCIP delivers it, about 19 minutes. A faster attestation path exists in the mirror and is more centralised.
+- Backer pricing is cut. x402 issues the 402 quote before the payer is known, so a per-payer price would need a change to the protocol flow.
+- "Machine-serviced debt", not a machine issuer. The bond keeps its human issuer; the machine is the servicer whose cash flow pays it.
+- Eligibility records lapse after 24 hours. The compliance mirror drops a record that old, which makes an agent or the auction ineligible and makes `issue` to the seller revert. Republishing is permissionless but crosses CCIP in about 19 minutes; `box:refresh-compliance` does it: a systemd timer on the box runs it every 30 minutes with its own funded key and republishes a record once it is 16 hours old. I checked it end to end on 5 Dec: a forced republish of lender B's record left Sepolia at 15:16 IST and reached the Hedera mirror about 20 minutes later.
+- Testnet only. The coupon chain and periods are minutes, not months, so a whole bond fits in a demo.
 
 ---
 
@@ -291,7 +294,7 @@ The box service, the lender agents and the TPM scripts need a TPM 2.0 machine wi
 
 ## Use of AI
 
-AI tools played a helpful role in building Box Bond, from researching the Hedera scheduling, Uniswap CCA and TPM integration paths to drafting documentation, assisting with contract structure, creating unit tests, and supporting frontend development.
+I used AI tools while building Box Bond: to research the Hedera scheduling, Uniswap CCA and TPM paths, to draft documentation, to help with contract structure, to write unit tests and to help with the frontend.
 
 ## License
 
