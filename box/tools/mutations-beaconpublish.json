@@ -1,0 +1,11 @@
+[
+ {"name":"fee buffer dropped","old":"export const FEE_BUFFER_BPS = 2000n;","new":"export const FEE_BUFFER_BPS = 0n;"},
+ {"name":"buffer not added to the fee","old":"const value = fee + (fee * FEE_BUFFER_BPS) / 10_000n;","new":"const value = fee;"},
+ {"name":"balance check off by one","old":"if (balance < value)","new":"if (balance <= value)"},
+ {"name":"balance check removed","old":"if (balance < value) throw","new":"if (false) throw"},
+ {"name":"simulation skipped","old":"const { request } = await c.publicClient.simulateContract({ address: who.beacon, abi: beaconPublishAbi, functionName: \"publish\", args: [label], account: who.account, value });","new":"const request = { marker: \"req\" };"},
+ {"name":"reverted receipt accepted","old":"if (receipt.status !== \"success\") throw","new":"if (false) throw"},
+ {"name":"wrong label published","old":"functionName: \"publish\", args: [label]","new":"functionName: \"publish\", args: [\"lendera\"]"},
+ {"name":"simulation given a bare address, not the local account","old":"account: who.account, value });","new":"account: who.account.address, value });"},
+ {"name":"fee quoted for another label","old":"functionName: \"quote\", args: [label]","new":"functionName: \"quote\", args: [\"x\"]"}
+]
