@@ -68,10 +68,10 @@ async function main() {
   if (!auctionAddress) throw new Error("no auction in box/auction-state.json: run the auction's open stage first (or set AUCTION_ADDRESS)");
   const cfg: FactsConfig = {
     agent: { name, evmAddress: evm, hederaAccount: acct.account, ensName: `${name}.namegate.eth` },
-    servicer: process.env.BOND_SERVICER_ADDRESS ?? "0x1349632fef7db1070061e5d76c3d2bcff52ecef6",
+    servicer: process.env.BOND_SERVICER_ADDRESS ?? "0xc88400a0b4b93f885b5b679be10c7e0baed00dc4",
     bond: need("BOND_ADDRESS"),
     auction: auctionAddress,
-    ledgerTopic: process.env.LEDGER_TOPIC ?? "0.0.11724077",
+    ledgerTopic: process.env.LEDGER_TOPIC ?? "0.0.11740991",
     mirrorOrigin: MIRROR,
   };
   const chain = realChainReader({
