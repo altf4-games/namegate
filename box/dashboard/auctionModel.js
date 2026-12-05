@@ -7,11 +7,11 @@ import { succeeded } from "./certModel.js";
 
 export const AUCTION = {
   mirror: "https://testnet.mirrornode.hedera.com",
-  auction: "0x2B4498bBfDc11fA9D1505faF21Ec6fA0711b9e9E",
+  auction: "0x9e3b7684b27a780F7e71421123A6C9656c052b97",
   hook: "0xa3eab37886eed962e4a354777662c2e4307237e0",
   mandateMirror: "0x8c7040cf43dc54f99885014bed3dc6e792adea4a",
   servicer: "0xc88400a0b4b93f885b5b679be10c7e0baed00dc4",
-  ensName: "boxbondsecond.namegate.eth",
+  ensName: "boxbondsecondd.namegate.eth",
   tokenUnit: 1_000_000n,
   bidders: [
     { name: "lendera", evm: "0x824770af596121642db2caae4949e731c9f63245", ens: "lendera.namegate.eth", kind: "AI lender agent" },

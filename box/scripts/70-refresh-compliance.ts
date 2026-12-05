@@ -32,7 +32,7 @@ const PEOPLE: { label: string; address: string }[] = [
   { label: "lenderb", address: MANDATE_INSTANCE_TESTNET.agents.lenderb },
   // The two auctions that are open past judging (more can be added: REFRESH_AUCTIONS="label=0xaddress,label=0xaddress").
   { label: "boxbondstanding", address: "0x901F4748815Dd5ea1EFa824B31a2Ba4E5C65a212" },
-  { label: "boxbondsecond", address: "0x2B4498bBfDc11fA9D1505faF21Ec6fA0711b9e9E" },
+  { label: "boxbondsecondd", address: "0x9e3b7684b27a780F7e71421123A6C9656c052b97" },
   ...(process.env.REFRESH_AUCTIONS ?? "").split(",").filter(Boolean).map((p) => {
     const [label, address] = p.split("=");
     return { label, address };

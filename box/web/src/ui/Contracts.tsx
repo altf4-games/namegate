@@ -40,7 +40,7 @@ export const GROUPS: Group[] = [
     sub: "Uniswap's code, unmodified, deployed by me on Hedera",
     rows: [
       { name: "Auction factory", does: "continuous-clearing-auction, built from Uniswap's repo", address: "0x0fcbbe9a054c87c571664db26e488f3f78cfcede", chain: 296, kind: "uniswap" },
-      { name: "Second auction", does: "sells the bond against the second bond's signed revenue; the clearing price is the rate", address: "0x2b4498bbfdc11fa9d1505faf21ec6fa0711b9e9e", chain: 296, kind: "uniswap" },
+      { name: "Second auction", does: "sells the bond against the second bond's signed revenue; the clearing price is the rate", address: "0x9e3b7684b27a780f7e71421123a6c9656c052b97", chain: 296, kind: "uniswap" },
       { name: "First standing auction", does: "sold the bond against the first bond's revenue", address: "0x901f4748815dd5ea1efa824b31a2ba4e5c65a212", chain: 296, kind: "uniswap" },
     ],
   },
