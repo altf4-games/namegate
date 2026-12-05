@@ -120,7 +120,7 @@ function PriceHistory({ live }: { live: boolean }) {
         </div>
       </div>
       <HistoryBody key={addr} addr={addr} live={live && addr === AUCTION.auction} />
-      <p className="flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-dust"><span><span className="text-amber">━</span> clearing price</span><span><span className="text-saffron">■</span> bid taken (size = amount)</span><span><span className="text-vermilion">✕</span> bid refused</span><span>runs 1 to 5 are earlier auctions of the same bond</span></p>
+      <p className="flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-dust"><span><span className="text-amber">━</span> clearing price</span><span><span className="text-saffron">■</span> bid taken (size = amount)</span><span><span className="text-vermilion">✕</span> bid refused</span><span>runs 1 to 6 are earlier auctions of the same bond; run 6 stood open against the first bond</span></p>
     </section>
   );
 }
