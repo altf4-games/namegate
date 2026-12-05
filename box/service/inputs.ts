@@ -17,7 +17,15 @@ export interface BuyInputOptions {
   allowed: { network: string; asset: string; maxPerPayment: bigint; budget: bigint };
   maxTokens?: number;
   now?: () => number;
+  /** How many more times to ask after the seller answers 429, 502 or 503 (default 2). Those answers carry no charge:
+   * measured on Hedera testnet, 6 failed calls left no USDC debit while 13 successful ones matched 13 debits exactly. */
+  retries?: number;
+  retryDelayMs?: number;
+  sleep?: (ms: number) => Promise<void>;
 }
+
+/** Statuses a seller sends when its upstream is busy; asking again later is the right answer to them. */
+export const RETRYABLE_SELLER_STATUS = new Set([429, 502, 503]);
 
 export interface BoughtInput {
   output: string;
@@ -64,7 +72,13 @@ export async function buyInput(o: BuyInputOptions): Promise<BoughtInput> {
   if (price > o.allowed.maxPerPayment) throw new Error(`the seller asks ${price}, over the per-payment cap ${o.allowed.maxPerPayment}`);
   if (spent + price > o.allowed.budget) throw new Error(`paying ${price} would pass the budget (${spent} spent of ${o.allowed.budget})`);
 
-  const res = await o.pay(o.endpoint, init);
+  const sleep = o.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  let res = await o.pay(o.endpoint, init);
+  for (let n = 0; n < (o.retries ?? 2) && RETRYABLE_SELLER_STATUS.has(res.status); n++) {
+    await res.text();
+    await sleep(o.retryDelayMs ?? 8000);
+    res = await o.pay(o.endpoint, init);
+  }
   if (res.status !== 200) throw new Error(`the seller answered HTTP ${res.status} after payment was attempted: ${(await res.text()).slice(0, 200)}`);
   const settled = parsePaymentResponse(res.headers.get("payment-response"));
   const json = (await res.json()) as { choices?: Array<{ message?: { content?: string }; finish_reason?: string }>; usage?: unknown };

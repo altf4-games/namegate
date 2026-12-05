@@ -153,6 +153,70 @@ test("a paid request that fails, has no receipt, an unconfirmed receipt or no te
   }
 });
 
+/** A seller whose paid answers follow a script of statuses, then 200. */
+function flaky(ask: Record<string, string>, statuses: number[]) {
+  let paid = 0;
+  const server: Server = createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      if (req.headers["x-paid"] !== "1") return void res.writeHead(402, { "payment-required": b64({ x402Version: 2, accepts: [ask] }) }).end("{}");
+      const status = statuses[paid++] ?? 200;
+      if (status !== 200) return void res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "busy" } }));
+      res.writeHead(200, { "content-type": "application/json", "payment-response": b64({ success: true, transaction: "0.0.9@1.2", network: NET, payer: "0.0.7" }) }).end(JSON.stringify({ choices: [{ message: { content: "answer" } }] }));
+    });
+  });
+  return new Promise<{ url: string; close: () => void; paid: () => number }>((ok) => {
+    server.listen(0, "127.0.0.1", () => ok({ url: `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`, close: () => server.close(), paid: () => paid }));
+  });
+}
+const noWait = { sleep: async () => {}, retryDelayMs: 1 };
+const ASK = { network: NET, asset: ASSET, amount: "2000", payTo: "0.0.5" };
+
+test("a busy seller (429, 502, 503) is asked again and the one answer that succeeds is recorded once", async () => {
+  for (const status of [429, 502, 503]) {
+    const s = await flaky(ASK, [status, status]);
+    try {
+      const costs = ledger();
+      const calls = { n: 0 };
+      const r = await buyInput({ pay: payer(calls), costs, endpoint: s.url, model: "m", prompt: "p", purpose: "test", allowed: allowed(), ...noWait });
+      assert.equal(r.output, "answer");
+      assert.equal(calls.n, 3, `status ${status}: two refusals then the answer`);
+      assert.equal(costs.all().length, 1, "only the answered call is a cost");
+    } finally { s.close(); }
+  }
+});
+
+test("a busy seller that stays busy is given up on after the retries, with no cost recorded", async () => {
+  const s = await flaky(ASK, [429, 429, 429, 429, 429]);
+  try {
+    const costs = ledger();
+    const calls = { n: 0 };
+    await assert.rejects(buyInput({ pay: payer(calls), costs, endpoint: s.url, model: "m", prompt: "p", purpose: "test", allowed: allowed(), ...noWait }), /HTTP 429/);
+    assert.equal(calls.n, 3, "the first try and two retries");
+    assert.equal(costs.all().length, 0);
+  } finally { s.close(); }
+});
+
+test("retries can be turned off, and a status that is not a busy signal is never retried", async () => {
+  for (const [status, retries] of [[429, 0], [500, 2], [400, 2], [401, 2]] as const) {
+    const s = await flaky(ASK, [status, status, status]);
+    try {
+      const calls = { n: 0 };
+      await assert.rejects(buyInput({ pay: payer(calls), costs: ledger(), endpoint: s.url, model: "m", prompt: "p", purpose: "test", allowed: allowed(), retries, ...noWait }), new RegExp(`HTTP ${status}`));
+      assert.equal(calls.n, 1, `status ${status} with retries ${retries}`);
+    } finally { s.close(); }
+  }
+});
+
+test("the retry waits between asks", async () => {
+  const s = await flaky(ASK, [429, 503]);
+  try {
+    const waits: number[] = [];
+    await buyInput({ pay: payer({ n: 0 }), costs: ledger(), endpoint: s.url, model: "m", prompt: "p", purpose: "test", allowed: allowed(), sleep: async (ms) => void waits.push(ms), retryDelayMs: 7 });
+    assert.deepEqual(waits, [7, 7]);
+  } finally { s.close(); }
+});
+
 test("the same payment cannot be recorded twice", () => {
   const costs = ledger();
   costs.append(cost("t1"));
