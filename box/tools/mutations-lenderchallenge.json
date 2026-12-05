@@ -1,0 +1,10 @@
+[
+ {"name":"first Bound event used instead of the latest","old":"const last = mine[mine.length - 1];","new":"const last = mine[0];"},
+ {"name":"chip hash not matched","old":"e.args.ekHash.toLowerCase() === ekHash.toLowerCase()","new":"true"},
+ {"name":"chip hash compared with case","old":"e.args.ekHash.toLowerCase() === ekHash.toLowerCase()","new":"e.args.ekHash === ekHash"},
+ {"name":"event name ignored","old":"e.eventName === \"Bound\" && ","new":""},
+ {"name":"missing key tolerated","old":"if (!last) throw new Error(`no Bound event for chip ${ekHash}: nothing on chain says which receipt key this chip holds`);","new":"if (!last) return Buffer.alloc(0);"},
+ {"name":"independence not checked","old":"if (address.toLowerCase() === challenger.toLowerCase()) throw","new":"if (false) throw"},
+ {"name":"independence compared with case","old":"address.toLowerCase() === challenger.toLowerCase()","new":"address === challenger"},
+ {"name":"only the first party checked","old":"for (const [role, address] of Object.entries(parties)) {","new":"for (const [role, address] of Object.entries(parties).slice(0, 1)) {"}
+]

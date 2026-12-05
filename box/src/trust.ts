@@ -2,6 +2,8 @@ import { parseAbi } from "viem";
 
 export const trustAbi = parseAbi([
   "function admin() view returns (address)",
+  "function predecessor() view returns (address)",
+  "function liveBond(bytes32 ekHash) view returns (address)",
   "function trustRoot(bytes32 x, bytes32 y)",
   "function trustedRoot(bytes32 key) view returns (bool)",
   "function verifyEk(bytes cert, bytes32 rootX, bytes32 rootY) returns (bytes32 ekHash)",
@@ -38,6 +40,8 @@ export const trustAbi = parseAbi([
   "error SeedAlreadyRevealed()",
   "error NotBound()",
   "error AlreadyPledged(address bond)",
+  "error PledgedEarlier(address bond)",
+  "error PredecessorUnreadable()",
   "error NotPledgedBond()",
   "error BadSignature()",
 ]);
