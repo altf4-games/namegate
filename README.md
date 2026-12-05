@@ -185,7 +185,7 @@ None of these were in NameGate v1, except the Schedule Service through the SDK (
 |---|---|
 | HIP-1215 contract-scheduled calls (`0x16b`) | `BondServicer` schedules each coupon tick with `scheduleCallWithPayer`; `FeeVault` signs with `authorizeSchedule` inside the same call and from inside each tick |
 | x402 `exact` on Hedera (Blocky402 facilitator) | the box sells inference for HBAR; the treasury buys inference from another seller (Rhizo) in testnet USDC; the lender agents pay for their model calls the same way |
-| HCS | the box's revenue/cost ledger and heartbeat (topic `0.0.11724077`); one decision topic per lender agent |
+| HCS | the box's revenue/cost ledger and heartbeat (topic `0.0.11740991` for the second bond, `0.0.11724077` for the first); one decision topic per lender agent |
 | Exchange-rate system contract (`0x168`) | prices a call in US cents |
 | Mirror node REST | underwriting facts, bid simulation from the dashboard (`contracts/call`), presence ("offline since"), replay of agent decisions |
 | HTS | testnet USDC for paid inputs |
@@ -199,15 +199,20 @@ All mine are verified on Sourcify, the source HashScan reads. The dashboard show
 
 | Contract | Chain | Address |
 |---|---|---|
-| TpmTrust | Hedera testnet | [`0x52fac6f5cff99321e62156c7242dee60f1e90297`](https://hashscan.io/testnet/contract/0x52fac6f5cff99321e62156c7242dee60f1e90297) |
-| BondServicer | Hedera testnet | [`0x1349632fef7db1070061e5d76c3d2bcff52ecef6`](https://hashscan.io/testnet/contract/0x1349632fef7db1070061e5d76c3d2bcff52ecef6) |
-| FeeVault | Hedera testnet | [`0xf582414b85430cc37d14ee4c07c81bc9afb4c597`](https://hashscan.io/testnet/contract/0xf582414b85430cc37d14ee4c07c81bc9afb4c597) |
-| RevenueBackedHook | Hedera testnet | [`0xecdf594c84548e3056d393b3ae035568715f99c5`](https://hashscan.io/testnet/contract/0xecdf594c84548e3056d393b3ae035568715f99c5) |
+| TpmTrust, second bond (names the first as predecessor) | Hedera testnet | [`0x5794703aa6004f23cf86ff89004b0d73bc16896d`](https://hashscan.io/testnet/contract/0x5794703aa6004f23cf86ff89004b0d73bc16896d) |
+| BondServicer, second bond (live) | Hedera testnet | [`0xc88400a0b4b93f885b5b679be10c7e0baed00dc4`](https://hashscan.io/testnet/contract/0xc88400a0b4b93f885b5b679be10c7e0baed00dc4) |
+| FeeVault, second bond | Hedera testnet | [`0x40a3755abaf628aa6a024d830fa138074fc48082`](https://hashscan.io/testnet/contract/0x40a3755abaf628aa6a024d830fa138074fc48082) |
+| RevenueBackedHook, second auction | Hedera testnet | [`0xa3eab37886eed962e4a354777662c2e4307237e0`](https://hashscan.io/testnet/contract/0xa3eab37886eed962e4a354777662c2e4307237e0) |
+| TpmTrust, first bond (matured) | Hedera testnet | [`0x52fac6f5cff99321e62156c7242dee60f1e90297`](https://hashscan.io/testnet/contract/0x52fac6f5cff99321e62156c7242dee60f1e90297) |
+| BondServicer, first bond (matured) | Hedera testnet | [`0x1349632fef7db1070061e5d76c3d2bcff52ecef6`](https://hashscan.io/testnet/contract/0x1349632fef7db1070061e5d76c3d2bcff52ecef6) |
+| FeeVault, first bond | Hedera testnet | [`0xf582414b85430cc37d14ee4c07c81bc9afb4c597`](https://hashscan.io/testnet/contract/0xf582414b85430cc37d14ee4c07c81bc9afb4c597) |
+| RevenueBackedHook, first standing auction | Hedera testnet | [`0xecdf594c84548e3056d393b3ae035568715f99c5`](https://hashscan.io/testnet/contract/0xecdf594c84548e3056d393b3ae035568715f99c5) |
 | MandateValidationHook | Hedera testnet | [`0xbb1ffd58d4c4a464757e93084cf31ad0238e30f3`](https://hashscan.io/testnet/contract/0xbb1ffd58d4c4a464757e93084cf31ad0238e30f3) |
 | MandateMirror | Hedera testnet | [`0x8c7040cf43dc54f99885014bed3dc6e792adea4a`](https://hashscan.io/testnet/contract/0x8c7040cf43dc54f99885014bed3dc6e792adea4a) |
 | MandateBeacon | Sepolia | [`0x89bcc0c96ddbde895f5368022cf79bd5767eac89`](https://sepolia.etherscan.io/address/0x89bcc0c96ddbde895f5368022cf79bd5767eac89) |
 | CCA factory (Uniswap's code) | Hedera testnet | [`0x0fcbbe9a054c87c571664db26e488f3f78cfcede`](https://hashscan.io/testnet/contract/0x0fcbbe9a054c87c571664db26e488f3f78cfcede) |
-| Standing auction (open past judging) | Hedera testnet | [`0x901f4748815dd5ea1efa824b31a2ba4e5c65a212`](https://hashscan.io/testnet/contract/0x901f4748815dd5ea1efa824b31a2ba4e5c65a212) |
+| Second auction (against the second bond; open past judging) | Hedera testnet | [`0x9e3b7684b27a780f7e71421123a6c9656c052b97`](https://hashscan.io/testnet/contract/0x9e3b7684b27a780f7e71421123a6c9656c052b97) |
+| First standing auction (against the first bond) | Hedera testnet | [`0x901f4748815dd5ea1efa824b31a2ba4e5c65a212`](https://hashscan.io/testnet/contract/0x901f4748815dd5ea1efa824b31a2ba4e5c65a212) |
 
 From NameGate v1, still in use: the compliance beacon on Sepolia [`0x8eac05…594d63`](https://sepolia.etherscan.io/address/0x8eac059e7d80f5635094f5c3313e4361d2594d63), the compliance mirror [`0x0c6d0b…4e201c4`](https://hashscan.io/testnet/contract/0x0c6d0baefea27abac132900cf6ce93db44e201c4), the coupon distributor [`0xb4df64…39df39`](https://hashscan.io/testnet/contract/0xb4df646f3078e8f10a043e032cbe04cfa839df39), and the ATS bond [`0xA63036…5e9446`](https://hashscan.io/testnet/contract/0xA63036a8D19b2Cb75D0358e4970cA807585e9446) (deployed through Hedera's Asset Tokenization Studio).
 
