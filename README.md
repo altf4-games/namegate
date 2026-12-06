@@ -108,7 +108,7 @@ Every claim below comes from a real execution on testnet, read back from chain s
 | The challenge is publicly auditable | Verified | the challenger reveals its seed after the secret is public; the dashboard rebuilds the posted credential byte for byte from chain data and reads "matches" |
 | Only chip-signed revenue is credited | Verified | `settleBatch` checks the RSA signature; unattested cash stays in `unaccounted()` |
 | Coupons pay on their own schedule | Verified | First bond: 4 coupons of 1.0 HBAR, 30 min apart, started 17:51 IST on 4 Dec: ticks 1 and 2 paid in full on the scheduled second, tick 3 missed on purpose (paid 0, arrears 1.0 HBAR, sweep on, chain kept going), tick 4 paid 0.934 of 2.0 due; `settleArrears()` then cleared the rest. 4.0 HBAR reached the distributor in all |
-| The second bond's coupon chain runs | Verified so far | 14 coupons of 0.25 HBAR, 8 h apart, started 11:55 IST on 5 Dec. Coupon 1 (12:55 IST) paid 22,627,959 of 25,000,000 tinybar because the reserve was short: arrears 2,372,041, cash sweep on, chain kept going. Coupon 2 (20:55:45 IST) was due 27,372,041 (coupon plus arrears) and paid it in full, shortfall 0, sweep off. Coupon 3 is scheduled for 04:55:43 IST on 6 Dec. Read from the contract's events and state |
+| The second bond's coupon chain runs | Verified so far | 14 coupons of 0.25 HBAR, 8 h apart, started 11:55 IST on 5 Dec. Coupon 1 (12:55 IST) paid 22,627,959 of 25,000,000 tinybar because the reserve was short: arrears 2,372,041, cash sweep on, chain kept going. Coupon 2 (20:55:45 IST) was due 27,372,041 (coupon plus arrears) and paid it in full, shortfall 0, sweep off. Coupons 3 (04:55:43 IST on 6 Dec) and 4 (12:55:42 IST) each paid 25,000,000 of 25,000,000 tinybar, shortfall 0. At 13:10:45 IST on 6 Dec I put 2.5 HBAR into the reserve with `topUpReserve()` (tx `0x19341fe0…229e837`), enough for the ten coupons left, so paid calls to the box no longer decide whether those coupons are covered. That money is the issuer's guarantee, counted apart from revenue (`totalToppedUp` 250,000,000 tinybar, `ToppedUp` event). Coupon 5 is scheduled for 20:55:41 IST. Read from the contract's events and state |
 | A stalled chain can be restarted, and a stale tick cannot pay twice | Verified | a vault with 2 HBAR made the tick fail `INSUFFICIENT_PAYER_BALANCE`; `kick()` after 120 s replaced the chain; ticks carry a sequence number |
 | The scheduler's fees never touch the servicer's balance | Verified | servicer balance unchanged through every tick; the vault fell by exactly the fees |
 | NameGate's distributor paid a real compliant holder from servicer money | Verified | coupon 8, 41,095,890 tinybar to investor A (pooled balance, so the specific tinybars are not traceable) |
@@ -146,7 +146,7 @@ Every claim below comes from a real execution on testnet, read back from chain s
 | Bid refused by the hook | 168,166 to 206,591 gas |
 | CCA factory deploy / auction create | 5,239,881 / about 3,854,000 gas |
 | Paid calls served by the box | 616 receipts on the first bond by 21:00 IST on 4 Dec; 86 on the second by 21:54 IST on 5 Dec |
-| Coupons paid | first bond 4 of 4 (two on time and in full); second bond 2 of 14 so far |
+| Coupons paid | first bond 4 of 4 (two on time and in full); second bond 4 of 14 so far (the last 10 are covered by a guarantee top-up, see above) |
 
 ---
 
