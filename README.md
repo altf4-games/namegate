@@ -5,7 +5,7 @@ A Dell OptiPlex under my desk sells AI inference for HBAR, pays a bond from what
 - Live dashboard: [box-bond.vercel.app](https://box-bond.vercel.app). It reads Hedera testnet, Sepolia and the box itself in the browser, with no backend of mine in between.
 - The box: [dane-profound-arguably.ngrok-free.app/info](https://dane-profound-arguably.ngrok-free.app/info), the real machine answering through a tunnel.
 - The compliance layer underneath: [NameGate](https://namegate.vercel.app), my ETHOnline 2026 project, which won a Hedera prize there ([its README](docs/NAMEGATE-V1.md)).
-- Everything new since ETHOnline: [`pre-agentic-markets...main`](https://github.com/altf4-games/namegate/compare/pre-agentic-markets...main), 142 commits, 269 files changed. What existed before and what is new: [docs/PRIOR-WORK.md](docs/PRIOR-WORK.md).
+- Everything new since ETHOnline: [`pre-agentic-markets...main`](https://github.com/altf4-games/namegate/compare/pre-agentic-markets...main), 146 commits, 273 files changed. What existed before and what is new: [docs/PRIOR-WORK.md](docs/PRIOR-WORK.md). `npm run box:check-continuity` checks it against git and the Hedera mirror node instead of this prose: every contract and topic named here was created after the tag, the three NameGate v1 contracts existed at the tag, and nothing under `box/` did.
 
 Built for ETHGlobal Agentic Markets (3 to 6 Dec 2026) as a Continuity entry. It runs on testnets only.
 
@@ -164,7 +164,7 @@ The defence is the lenders. Each agent reads every payer's funding history from 
 
 Uniswap is not deployed on Hedera. I deployed the CCA factory myself and ran every auction through it.
 
-- The factory at [`0x0fcbbe9a…cfcede`](https://hashscan.io/testnet/contract/0x0fcbbe9a054c87c571664db26e488f3f78cfcede) is Uniswap's code, built from master `ce78b4d` on 3 Dec. Its `src/` is identical to the audited v2.0.0 tag (`e3d43166`, pinned here as the submodule `lib/continuous-clearing-auction`), and the deployed bytecode matches Uniswap's canonical v2.1.0 factory (`0x00000000…1963f8`, 24,214 bytes) except for three 20-byte slots holding the protocol fee controller address. The 90-byte gap to a v2.0.0 build is the v2.1.0 dependency bump. It is verified on Sourcify (creation and runtime), which is what HashScan reads, so anyone can check the bytecode against the source. The standing auction [`0x901f4748…65a212`](https://hashscan.io/testnet/contract/0x901f4748815dd5ea1efa824b31a2ba4e5c65a212) is verified too (runtime; the factory created it).
+- The factory at [`0x0fcbbe9a…cfcede`](https://hashscan.io/testnet/contract/0x0fcbbe9a054c87c571664db26e488f3f78cfcede) is Uniswap's code, built from master `ce78b4d` on 3 Dec. I deployed it at 19:51 IST that day, 2 h 38 min before the event window opened at 22:30 IST, as a smoke test of Uniswap's unmodified code; the checker lists it as an early creation instead of hiding it. Its `src/` is identical to the audited v2.0.0 tag (`e3d43166`, pinned here as the submodule `lib/continuous-clearing-auction`), and the deployed bytecode matches Uniswap's canonical v2.1.0 factory (`0x00000000…1963f8`, 24,214 bytes) except for three 20-byte slots holding the protocol fee controller address. The 90-byte gap to a v2.0.0 build is the v2.1.0 dependency bump. It is verified on Sourcify (creation and runtime), which is what HashScan reads, so anyone can check the bytecode against the source. The standing auction [`0x901f4748…65a212`](https://hashscan.io/testnet/contract/0x901f4748815dd5ea1efa824b31a2ba4e5c65a212) is verified too (runtime; the factory created it).
 - Where the guardrail lives. The CCA calls the hook on every bid at `ContinuousClearingAuction.sol:359` (`VALIDATION_HOOK.handleValidate`, which calls `validate` in `ValidationHookLib.sol:24` and reverts the bid if the hook reverts). My hook gets the bid's max price and amount there and enforces:
   - the agent's price cap: [`RevenueBackedHook.sol:118`](box/contracts/RevenueBackedHook.sol#L118),
   - the agent's total exposure cap: [`:121`](box/contracts/RevenueBackedHook.sol#L121),
@@ -225,8 +225,8 @@ From NameGate v1, still in use: the compliance beacon on Sepolia [`0x8eac05…59
 ## Tests, and what they caught
 
 - 270 Foundry tests across 12 suites (servicer unit, invariant and integration; vault; TpmTrust; mandate beacon, mirror and hook; revenue hook; both hooks inside the real CCA; the factory size check).
-- 428 Node unit tests (NameGate's included) for the box service, receipts, batching, pricing, presence, the lender agent's facts, decision parsing and replay verifier, and the dashboard's data models.
-- 626 mutants in 46 mutation sets (`box/tools/mutate.py`) on every money and trust check: break one check, the suite must go red. Every run I recorded ended with all mutants killed.
+- 453 Node unit tests (NameGate's included) for the box service, receipts, batching, pricing, presence, the lender agent's facts, decision parsing and replay verifier, and the dashboard's data models.
+- 667 mutants in 47 mutation sets (`box/tools/mutate.py`) on every money and trust check: break one check, the suite must go red. Every run I recorded ended with all mutants killed.
 - Live runs on testnet for every claim in the table above, each with a script in `box/scripts`.
 
 A few of the bugs the live runs caught, each now a regression test:
