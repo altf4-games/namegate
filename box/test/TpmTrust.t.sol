@@ -300,6 +300,44 @@ contract TpmTrustTest is Test {
         trust.reveal(id, secret, pub);
     }
 
+    // ---- what the contract cannot check: the challenger ---------------------------------------------------------
+    //
+    // The credential is only published, never parsed, so the contract cannot tell a real MakeCredential from random
+    // bytes. Whoever challenges decides which key is bound, and the last reveal before the pledge wins. These two tests
+    // pin that down as a recorded limit (the README says it too): the binding is only as good as the challenger's
+    // independence, and the seed audit exposes a fake challenge but does not undo it.
+
+    function _otherKeyPublicArea() internal view returns (bytes memory p) {
+        p = pub;
+        p[p.length - 1] = bytes1(uint8(p[p.length - 1]) ^ 0x01); // same attributes, a different modulus
+    }
+
+    function test_aStrangerCanBindAnyKeyToAVerifiedChipWithAMadeUpCredential() public {
+        _verified();
+        bytes memory other = _otherKeyPublicArea();
+        bytes memory madeUpSecret = hex"11223344556677889900aabbccddeeff00112233445566778899aabbccddeeff";
+        address stranger = address(0xBAD);
+        vm.prank(stranger);
+        uint256 id = trust.challenge(ekHash, _nameHash(other), keccak256(madeUpSecret), hex"deadbeef");
+        trust.reveal(id, madeUpSecret, other);
+        assertFalse(keccak256(trust.receiptModulus(ekHash)) == keccak256(_modulusOf(pub)), "the stranger's key is now the bound key");
+    }
+
+    function test_aLaterRevealReplacesTheBoundKeyUntilTheChipIsPledged() public {
+        _bound();
+        bytes32 honest = keccak256(trust.receiptModulus(ekHash));
+        bytes memory other = _otherKeyPublicArea();
+        bytes memory madeUpSecret = hex"aa";
+        uint256 id = trust.challenge(ekHash, _nameHash(other), keccak256(madeUpSecret), hex"");
+        trust.reveal(id, madeUpSecret, other);
+        assertTrue(keccak256(trust.receiptModulus(ekHash)) != honest, "replaced before any pledge");
+    }
+
+    function _modulusOf(bytes memory publicArea) internal pure returns (bytes memory m) {
+        m = new bytes(256);
+        for (uint256 i; i < 256; i++) m[i] = publicArea[publicArea.length - 256 + i];
+    }
+
     // ---- moving a chip to a new registry only after its bond is paid off ---------------------------------
     //
     // The pledge signature covers the registry's own address, so the real chip's fixture signature only fits the

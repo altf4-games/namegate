@@ -632,6 +632,30 @@ contract BondServicerTest is Test {
         assertEq(s.reserve(), 320);
     }
 
+    /// Recorded limit, not a wanted behaviour: nothing after the last coupon moves the reserve except `settleArrears`, and
+    /// the waterfall still fills the reserve toward `couponDue` for a coupon that will never come. On the matured first
+    /// bond on testnet this left 1.09 HBAR in the reserve (read back 6 Dec 2026). The deployed contracts are immutable, so
+    /// the README states it; a next version needs a release of the reserve to the operator once matured and paid.
+    function test_reserveLeftAfterTheLastCouponCannotBeReleasedByAnyone() public {
+        _revenue(100);
+        _tick();
+        _revenue(100);
+        _tick();
+        _revenue(100);
+        _tick(); // matured, every coupon paid in full, no arrears
+        assertEq(s.arrears(), 0);
+        assertEq(s.reserve(), 0);
+        _revenue(400); // more revenue after maturity still fills the reserve toward couponDue
+        uint256 stuck = s.reserve();
+        assertGt(stuck, 0, "reserve refilled for a coupon that never comes");
+        s.settleArrears(); // nothing owed, so nothing moves
+        assertEq(s.reserve(), stuck);
+        vm.prank(OPERATOR);
+        s.withdrawOperator();
+        assertEq(s.reserve(), stuck, "the operator can only take operatorOwed, never the reserve");
+        assertEq(address(s).balance, stuck + s.operatorOwed() + s.unaccounted());
+    }
+
     function test_arrearsCannotBeSettledWhileCouponsRemain() public {
         _tick();
         vm.expectRevert(BondServicer.CouponsRemain.selector);

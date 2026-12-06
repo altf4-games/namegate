@@ -5,7 +5,7 @@ A Dell OptiPlex under my desk sells AI inference for HBAR, pays a bond from what
 - Live dashboard: [box-bond.vercel.app](https://box-bond.vercel.app). It reads Hedera testnet, Sepolia and the box itself in the browser, with no backend of mine in between.
 - The box: [dane-profound-arguably.ngrok-free.app/info](https://dane-profound-arguably.ngrok-free.app/info), the real machine answering through a tunnel.
 - The compliance layer underneath: [NameGate](https://namegate.vercel.app), my ETHOnline 2026 project, which won a Hedera prize there ([its README](docs/NAMEGATE-V1.md)).
-- Everything new since ETHOnline: [`pre-agentic-markets...main`](https://github.com/altf4-games/namegate/compare/pre-agentic-markets...main), 139 commits, 263 files changed. What existed before and what is new: [docs/PRIOR-WORK.md](docs/PRIOR-WORK.md).
+- Everything new since ETHOnline: [`pre-agentic-markets...main`](https://github.com/altf4-games/namegate/compare/pre-agentic-markets...main), 142 commits, 269 files changed. What existed before and what is new: [docs/PRIOR-WORK.md](docs/PRIOR-WORK.md).
 
 Built for ETHGlobal Agentic Markets (3 to 6 Dec 2026) as a Continuity entry. It runs on testnets only.
 
@@ -22,7 +22,7 @@ Box Bond adds the borrower side:
 1. a machine that earns the coupon money by selling compute over x402,
 2. a chip that proves which machine signed the revenue, and keeps one machine from being pledged to two bonds,
 3. a contract that pays coupons from that revenue on a schedule it sets itself (HIP-1215), with no keeper,
-4. a market that sets the interest rate (Uniswap CCA), where lender agents bid for KYC'd humans whose limits live on ENS.
+4. a market that sets the price of the bond, and with fixed coupons its yield (Uniswap CCA), where lender agents bid for KYC'd humans whose limits live on ENS.
 
 NameGate's compliance mirror still decides who may hold the bond. The agents, the auction contracts and the seller are all authorised from their own ENS names under `namegate.eth`.
 
@@ -81,9 +81,9 @@ Every 60 s the box batches new receipts into a Merkle root, the TPM signs it wit
 
 `BondServicer` schedules a call to itself through the Schedule Service (HIP-1215 `scheduleCallWithPayer`). Each tick pays the coupon into NameGate's distributor and schedules the next one. A tick never reverts on a short reserve, because a reverting scheduled call ends the chain for good: it pays what it has, records arrears and switches to a cash sweep (all revenue to the lenders) until they are cleared. A separate `FeeVault` pays the scheduling fees, so the servicer's balance only ever moves by money its books know about.
 
-### A market sets the rate
+### A market sets the price
 
-The bond is sold in Uniswap's Continuous Clearing Auction, deployed unmodified on Hedera with native HBAR. Lender agents bid. Every bid passes through my validation hook, which refuses it if it breaks the agent's mandate (max price, max total exposure) or if the auction's total commitments would exceed a multiple of the revenue the chip has signed.
+The bond is sold in Uniswap's Continuous Clearing Auction, deployed unmodified on Hedera with native HBAR. Lender agents bid, and the clearing price is what lenders pay for a bond whose coupons are fixed, so it sets the yield. The coupon amount itself is not derived from the auction: I set it when I deployed the servicer. Every bid passes through my validation hook, which refuses it if it breaks the agent's mandate (max price, max total exposure) or if the auction's total commitments would exceed a multiple of the revenue the chip has signed.
 
 ### Humans set the limits on ENS
 
@@ -103,7 +103,7 @@ Every claim below comes from a real execution on testnet, read back from chain s
 |---|---|---|
 | The EK certificate is checked on chain against Nuvoton's root (P-256) | Verified | `TpmTrust.verifyEk`, 648,327 gas; a software cert reverts `BadCertSignature` / `UntrustedRoot` |
 | A real copied EK cert does not let a software key in | Verified (the software-TPM run was off chain) | credential activation: the challenge is encrypted to the EK from the verified cert and bound to the receipt key's TPM name; a libtpms software TPM could not activate it, the real chip could |
-| The receipt key cannot leave the chip | Verified | the contract recomputes the TPM name from the public area and requires `fixedTPM`, `fixedParent`, `sensitiveDataOrigin`, `sign`; a key with forged attributes cannot bind or pledge |
+| The receipt key cannot leave the chip | Verified, given an honest challenger (see limitations) | the contract recomputes the TPM name from the public area and requires `fixedTPM`, `fixedParent`, `sensitiveDataOrigin`, `sign`; a key with forged attributes cannot bind or pledge |
 | One chip backs one live bond, however many keys it mints | Verified | pledges are keyed by EK hash; within a registry a second pledge and a second key from the same chip revert `AlreadyPledged`. A new registry names its predecessor and refuses the chip (`PledgedEarlier`) until that bond is paid off: the first bond matured, then the same chip was pledged to the second |
 | The challenge is publicly auditable | Verified | the challenger reveals its seed after the secret is public; the dashboard rebuilds the posted credential byte for byte from chain data and reads "matches" |
 | Only chip-signed revenue is credited | Verified | `settleBatch` checks the RSA signature; unattested cash stays in `unaccounted()` |
@@ -125,6 +125,7 @@ Every claim below comes from a real execution on testnet, read back from chain s
 | The revenue is real demand | Open | the TPM proves which chip signed, not who paid or why (see below) |
 | Which software ran on the box | Open | needs a PCR quote; not built |
 | The chip sits in this OptiPlex | Open | the chain proves a Nuvoton chip with this EK; not which case it is in |
+| Coupon money left in the reserve after the last coupon can be released | Open (a bug) | it cannot: nothing moves the reserve after maturity except `settleArrears`, and revenue still refills it toward the coupon amount. The matured first bond holds 109,385,009 tinybar (1.09 HBAR) that no one can withdraw. Recorded in `test_reserveLeftAfterTheLastCouponCannotBeReleasedByAnyone` |
 | Hook only runs on `submitBid` | Read from source | exit, claim and sweep never call it (`ContinuousClearingAuction.sol:359`) |
 
 ---
@@ -223,9 +224,9 @@ From NameGate v1, still in use: the compliance beacon on Sepolia [`0x8eac05…59
 
 ## Tests, and what they caught
 
-- 249 Foundry tests across 12 suites (servicer unit, invariant and integration; vault; TpmTrust; mandate beacon, mirror and hook; revenue hook; both hooks inside the real CCA; the factory size check).
-- 381 Node unit tests (NameGate's included) for the box service, receipts, batching, pricing, presence, the lender agent's facts, decision parsing and replay verifier, and the dashboard's data models.
-- 548 mutants in 42 mutation sets (`box/tools/mutate.py`) on every money and trust check: break one check, the suite must go red. Every run I recorded ended with all mutants killed.
+- 270 Foundry tests across 12 suites (servicer unit, invariant and integration; vault; TpmTrust; mandate beacon, mirror and hook; revenue hook; both hooks inside the real CCA; the factory size check).
+- 428 Node unit tests (NameGate's included) for the box service, receipts, batching, pricing, presence, the lender agent's facts, decision parsing and replay verifier, and the dashboard's data models.
+- 626 mutants in 46 mutation sets (`box/tools/mutate.py`) on every money and trust check: break one check, the suite must go red. Every run I recorded ended with all mutants killed.
 - Live runs on testnet for every claim in the table above, each with a script in `box/scripts`.
 
 A few of the bugs the live runs caught, each now a regression test:
@@ -278,6 +279,11 @@ The box service, the lender agents and the TPM scripts need a TPM 2.0 machine wi
 - A lowered cap binds only after CCIP delivers it, about 19 minutes. A faster attestation path exists in the mirror and is more centralised.
 - Backer pricing is cut. x402 issues the 402 quote before the payer is known, so a per-payer price would need a change to the protocol flow.
 - "Machine-serviced debt", not a machine issuer. The bond keeps its human issuer; the machine is the servicer whose cash flow pays it.
+- The challenger is trusted. `TpmTrust` publishes the credential and never parses it, so it cannot tell a real MakeCredential from random bytes. Whoever challenges chooses which key gets bound, and the last reveal before the pledge wins. A stranger who has copied the chip's public EK certificate can bind their own key and pledge the chip's single slot to a bond of theirs first. The seed audit exposes a fake challenge afterwards, but nothing undoes it. Two tests record this (`test_aStrangerCanBindAnyKeyToAVerifiedChipWithAMadeUpCredential`, `test_aLaterRevealReplacesTheBoundKeyUntilTheChipIsPledged`). The live runs used honest challengers; a lender decides which challenger it trusts.
+- Reserve money is stranded at maturity. After the last coupon nothing can release the reserve to anyone, and new revenue still fills it toward the coupon amount. The first bond holds 1.09 HBAR this way. The deployed contracts are immutable; the next version needs a release to the operator once the bond is paid off.
+- The issuer sets the coupon amount at deploy and can change it later with `setCouponDue`. Nothing ties it to the auction, so lenders rely on the issuer leaving it alone.
+- Anyone can start a stopped chain with `kick()` before the issuer calls `start()`, which only changes the first tick from the issuer's chosen delay to one period.
+- The box serves one paid call at a time and has no rate limit, so a flood of requests can make real buyers see 503.
 - Eligibility records lapse after 24 hours. The compliance mirror drops a record that old, which makes an agent or the auction ineligible and makes `issue` to the seller revert. Republishing is permissionless but crosses CCIP in about 19 minutes; `box:refresh-compliance` does it: a systemd timer on the box runs it every 30 minutes with its own funded key and republishes a record once it is 16 hours old. I checked it end to end on 5 Dec: a forced republish of lender B's record left Sepolia at 15:16 IST and reached the Hedera mirror about 20 minutes later.
 - Testnet only. The coupon chain and periods are minutes, not months, so a whole bond fits in a demo.
 
