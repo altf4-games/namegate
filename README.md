@@ -5,7 +5,7 @@ A Dell OptiPlex under my desk sells AI inference for HBAR, pays a bond from what
 - Live dashboard: [box-bond.vercel.app](https://box-bond.vercel.app). It reads Hedera testnet, Sepolia and the box itself in the browser, with no backend of mine in between.
 - The box: [dane-profound-arguably.ngrok-free.app/info](https://dane-profound-arguably.ngrok-free.app/info), the real machine answering through a tunnel.
 - The compliance layer underneath: [NameGate](https://namegate.vercel.app), my ETHOnline 2026 project, which won Hedera's Tokenization of Anything prize there ([its README](docs/NAMEGATE-V1.md)).
-- Everything new since ETHOnline: [`pre-agentic-markets...main`](https://github.com/altf4-games/namegate/compare/pre-agentic-markets...main), 147 commits, 273 files changed. What existed before and what is new: [docs/PRIOR-WORK.md](docs/PRIOR-WORK.md). `npm run box:check-continuity` checks it against git and the Hedera mirror node instead of this prose: every contract and topic named here was created after the tag, the three NameGate v1 contracts existed at the tag, and nothing under `box/` did.
+- Everything new since ETHOnline: [`pre-agentic-markets...main`](https://github.com/altf4-games/namegate/compare/pre-agentic-markets...main), 149 commits, 273 files changed. What existed before and what is new: [docs/PRIOR-WORK.md](docs/PRIOR-WORK.md). `npm run box:check-continuity` checks it against git and the Hedera mirror node instead of this prose: every contract and topic named here was created after the tag, the three NameGate v1 contracts existed at the tag, and nothing under `box/` did.
 
 Built for ETHGlobal Agentic Markets (3 to 6 Dec 2026) as a Continuity entry. It runs on testnets only.
 
